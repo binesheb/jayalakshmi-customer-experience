@@ -87,7 +87,7 @@ def init_db() -> None:
         # Seed existing showroom identities and the requested Kochi codes.
         known = [
             ("Palarivattom", "PVM", "pvm"),
-            ("Kochi", "COK", "cok"),
+            ("Jayalakshmi Silks MG Road Kochi", "COK", "cok"),
             ("Calicut", "CALICUT", "calicut"),
             ("Thrissur", "THRISSUR", "thrissur"),
             ("Mangalore", "MANGALORE", "mangalore"),
@@ -102,6 +102,7 @@ def init_db() -> None:
             )
         conn.execute("UPDATE events SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE feedback SET showroom='pvm' WHERE showroom='palarivattom'")
+        conn.execute("UPDATE showrooms SET name='Jayalakshmi Silks MG Road Kochi' WHERE code='COK' AND slug='cok'")
 
 
 @app.on_event("startup")
