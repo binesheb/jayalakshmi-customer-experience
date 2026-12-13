@@ -14,16 +14,20 @@ log() { printf '\n[%s] %s\n' "$(date '+%F %T')" "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 [[ "${EUID}" -eq 0 ]] || die "Run with sudo: sudo bash update.sh"
-command -v git >/dev/null 2>&1 || die "Git is required. Run install.sh first."
-command -v docker >/dev/null 2>&1 || die "Docker is required. Run install.sh first."
+for cmd in git docker curl flock; do
+  command -v "$cmd" >/dev/null 2>&1 || die "Required command '$cmd' is missing. Run install.sh first."
+done
 docker compose version >/dev/null 2>&1 || die "Docker Compose plugin is required."
 
 [[ -d "$INSTALL_DIR/.git" ]] || die "Repository not found at $INSTALL_DIR. Set INSTALL_DIR to the existing clone; update.sh will not clone or overwrite a different directory."
 cd "$INSTALL_DIR"
+INSTALL_DIR="$(pwd -P)"
+export GIT_CONFIG_COUNT=1
+export GIT_CONFIG_KEY_0=safe.directory
+export GIT_CONFIG_VALUE_0="$INSTALL_DIR"
 
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "Unable to identify the Git repository."
 [[ "$REPO_ROOT" == "$INSTALL_DIR" ]] || die "Repository root mismatch: expected $INSTALL_DIR, found $REPO_ROOT."
-git config --global --add safe.directory "$INSTALL_DIR" >/dev/null 2>&1 || true
 
 [[ -f docker-compose.yml ]] || die "docker-compose.yml is missing."
 [[ -f .env ]] || die ".env is missing. Refusing to recreate configuration; restore it before updating."
@@ -74,6 +78,7 @@ docker compose up -d --no-deps customer-experience
 APP_PORT="$(sed -n 's/^APP_PORT=//p' .env | tail -n 1 | tr -d '\r' | tr -d ' ')"
 APP_PORT="${APP_PORT:-3004}"
 [[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] || die "Invalid APP_PORT in .env: $APP_PORT"
+(( APP_PORT >= 1 && APP_PORT <= 65535 )) || die "APP_PORT is outside the valid TCP port range."
 
 log "Waiting for health check at http://127.0.0.1:$APP_PORT$HEALTH_PATH ..."
 HEALTHY="false"
