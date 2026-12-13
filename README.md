@@ -1,46 +1,158 @@
 # Jayalakshmi Silks — Customer Experience Portal
 
-A multi-showroom customer feedback and service-recovery portal.
+A self-hosted, multi-showroom customer feedback portal with persistent feedback records, event analytics and a protected case-management dashboard.
 
-## First release
-- Customer feedback landing page for Palarivattom.
-- 1–5 star experience rating capture (analytics event only).
-- Google review link available to every customer, independent of rating.
-- WhatsApp customer-care link available to every customer.
-- Showroom-specific URLs and campaign/QR attribution.
-- Clear distinction between link clicks and confirmed complaint submissions.
-- Future dashboard for visits, ratings, review clicks, support clicks and resolution SLAs.
+## Included
 
-## Customer-facing route
-- Palarivattom: `/palarivattom`
-- Portal base: `/`
+- Mobile-friendly customer page for all six showroom slugs.
+- 1–5 star rating capture.
+- Google review link and WhatsApp customer-care link available to every visitor, regardless of rating.
+- Customer feedback submission with optional name and phone.
+- SQLite persistence on a Docker named volume.
+- Admin dashboard protected by HTTP Basic authentication.
+- Case workflow: pending → assigned → in progress → resolved.
+- Showroom, campaign and QR attribution in event records.
+- Health endpoint and repeatable Ubuntu/Docker installer.
 
-## Local preview
-Open `frontend/index.html` in a browser. The first version is a static frontend prototype; analytics persistence and dashboard APIs are not yet connected.
+## Showroom routes
+
+| Slug | Showroom |
+|---|---|
+| `palarivattom` | Palarivattom |
+| `calicut` | Calicut |
+| `thrissur` | Thrissur |
+| `mangalore` | Mangalore |
+| `trivandrum` | Trivandrum |
+| `mg-road` | MG Road Ernakulam |
+
+Customer route: `/palarivattom` (and corresponding route for each slug). Dashboard: `/`.
+
+## Install on Ubuntu
+
+This repository is private. First make sure the server has authenticated GitHub access to `binesheb/jayalakshmi-customer-experience` (for example, deploy key or an approved Git credential helper). Do not put a personal access token in the clone URL, shell history, repository, or `.env`.
+
+Then run from a server shell:
+
+```bash
+git clone https://github.com/binesheb/jayalakshmi-customer-experience.git
+cd jayalakshmi-customer-experience
+sudo bash install.sh
+```
+
+The installer:
+1. Installs Docker Engine and the Compose plugin if missing.
+2. Clones or fast-forward updates the repository in `/opt/jayalakshmi-customer-experience` (override with `INSTALL_DIR`).
+3. Creates a protected `.env` file with a generated admin password on first install.
+4. Builds and starts the service.
+5. Waits for the health endpoint and prints deployment URLs.
+
+If cloning is done manually into the intended directory, run:
+
+```bash
+sudo INSTALL_DIR="$PWD" bash install.sh
+```
+
+The default host port is 3004. The application listens inside the container on port 8000.
+
+## Admin access
+
+- Dashboard: `http://SERVER-IP:3004/`
+- Username: `admin` (unless changed in `.env`)
+- Password: generated and stored in `/opt/jayalakshmi-customer-experience/.env` on first install.
+
+Retrieve it on the server with:
+
+```bash
+sudo grep '^ADMIN_PASSWORD=' /opt/jayalakshmi-customer-experience/.env
+```
+
+Change the password by editing `.env` and recreating the service:
+
+```bash
+sudo docker compose up -d --force-recreate
+```
+
+Do not expose the dashboard over plain public HTTP. Put it behind HTTPS and restrict administrative access at the reverse proxy/firewall. HTTP Basic credentials are only protected in transit by TLS.
+
+## Update
+
+```bash
+cd /opt/jayalakshmi-customer-experience
+sudo git pull --ff-only
+sudo docker compose up -d --build
+sudo bash scripts/smoke-test.sh
+```
+
+## Useful commands
+
+```bash
+sudo docker compose ps
+sudo docker compose logs -f --tail=100
+sudo docker compose down                 # keeps named database volume
+sudo docker compose down -v              # DESTRUCTIVE: deletes database volume
+```
+
+Persistent database file is stored in the Docker volume `customer_experience_data`. Back it up before upgrades or migrations. Never use `down -v` unless intentionally deleting all stored feedback and analytics.
 
 ## Configuration
-Edit `frontend/config.js` to set the verified Google review URL, showroom details and WhatsApp number.
 
-## Important measurement rules
-- A page visit is not automatically a QR scan.
+Copy `.env.example` to `.env` only if configuring manually. Set a long unique `ADMIN_PASSWORD`. Variables:
+
+- `APP_PORT`: host port (default 3004)
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD`: dashboard credentials
+- `APP_TIMEZONE`: reserved for reporting display; timestamps are stored in UTC
+
+Business-facing settings are in `frontend/config.js`. Verify the Google review URL against the official Palarivattom Business Profile before launch. WhatsApp customer-care number is configured as `919745064646`.
+
+## API
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| GET | `/api/health` | Public | Health check |
+| POST | `/api/events` | Public | Record supported analytics event |
+| POST | `/api/feedback` | Public | Submit a customer feedback case |
+| GET | `/api/admin/summary` | Admin | Event/rating/case summary |
+| GET | `/api/admin/cases` | Admin | List feedback cases |
+| PATCH | `/api/admin/cases/{reference}` | Admin | Assign/update case status |
+
+Events: `page_view`, `rating_selected`, `google_review_click`, `whatsapp_support_click`, `feedback_submitted`.
+
+## Analytics definitions
+
+- A page visit is not automatically a QR scan. QR attribution is captured only when a QR-specific URL parameter is supplied.
 - A WhatsApp click is not a complaint submission.
 - A Google review-link click is not proof that a review was published.
 - A rating selection is feedback data, not a public-review filter.
-- Do not route customers to different public-review destinations based on their rating.
+- Complaint submissions are stored separately as cases and can be assigned and resolved.
 
-## Planned architecture
-1. Customer frontend: responsive static web app.
-2. API: event collection and feedback/complaint records.
-3. Database: showroom, campaign, event, feedback and case records.
-4. Admin dashboard: filters, status workflow, SLA reporting and exports.
-5. Deployment: Docker Compose behind the existing reverse proxy.
+Example QR URL:
 
-## Initial showroom
-| Slug | Showroom |
-|---|---|
-| `palarivattom` | Jayalakshmi Silks Palarivattom |
+```
+https://reviews.jayalakshmi.in:3004/palarivattom?source=qr&campaign=counter-card&qr=pvm-counter-01
+```
 
-## Customer care
-WhatsApp: `+91 97450 64646`
+Use a unique `qr` token per physical placement. For production use, place the app behind HTTPS and preferably publish on standard HTTPS port 443 (for example `https://reviews.jayalakshmi.in/palarivattom`).
 
-The 24-hour response promise should be published only while the customer-care team can consistently meet it.
+## Data and privacy
+
+Customer name and phone are optional. Feedback message is required. Do not collect unnecessary sensitive personal information. Restrict dashboard access to authorised staff, establish a retention policy, and back up the database securely. The initial release does not yet include staff roles, audit history, bulk export, automated notifications or consent/retention management.
+
+## Production-readiness notes
+
+The app is a deployable first release, not yet a fully hardened enterprise service. Before broad public launch:
+- Verify the Google review URL and the WhatsApp number.
+- Configure HTTPS reverse proxy and firewall rules.
+- Restrict dashboard access to the corporate network/VPN or add stronger identity controls.
+- Configure encrypted off-host backups and test restore.
+- Add rate limiting, spam controls and retention/deletion tooling.
+- Confirm the customer-care team can meet the published 24-hour response target.
+- Test the deployed service using `scripts/smoke-test.sh`.
+
+## Development
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+ADMIN_PASSWORD='local-dev-password' DATABASE_PATH=./data/dev.db uvicorn app.main:app --reload --port 8000
+```
