@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
-REPO_URL="https://github.com/binesheb/jayalakshmi-customer-experience.git"
+REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/jayalakshmi-customer-experience}"
 BRANCH="${INSTALL_BRANCH:-main}"
 
