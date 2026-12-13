@@ -52,7 +52,7 @@ sudo INSTALL_DIR="$PWD" bash install.sh
 The installer:
 1. Installs Docker Engine and the Compose plugin if missing.
 2. Clones or fast-forward updates the repository in `/opt/jayalakshmi-customer-experience` (override with `INSTALL_DIR`).
-3. Creates a protected `.env` file with the first-install admin credentials `admin` / `admin`.
+3. Creates a protected `.env` file with a unique randomly generated admin password and preserves any existing valid credentials.
 4. Builds and starts the service.
 5. Waits for the health endpoint and prints deployment URLs and first-install credentials.
 
@@ -68,11 +68,11 @@ The default host port is 3004. The application listens inside the container on p
 
 - Dashboard: `http://SERVER-IP:3004/`
 - First-install username: `admin`
-- First-install password: `admin`
+- First-install password: generated during installation and printed after a successful health check
 
-The installer prints these credentials after a successful first install. They are stored in `/opt/jayalakshmi-customer-experience/.env` (or the configured `INSTALL_DIR`) with file mode 600. Existing `.env` files are preserved; rerunning the installer does not reset credentials.
+The installer prints the generated credentials after a successful first install. They are stored in `.env` with file mode 600. Existing valid credentials are preserved. If `.env` is missing from an existing checkout, run the installer against that exact directory: `sudo INSTALL_DIR="$PWD" bash install.sh`.
 
-**Security warning:** `admin` / `admin` is an intentionally simple bootstrap password. Change it immediately before exposing the service to users or the public internet. Do not expose the dashboard over plain public HTTP. Put it behind HTTPS and restrict administrative access at the reverse proxy/firewall. HTTP Basic credentials are only protected in transit by TLS.
+**Security warning:** The installer generates a strong random bootstrap password. Store it securely and restrict dashboard access. Do not expose the dashboard over plain public HTTP. Do not expose the dashboard over plain public HTTP. Put it behind HTTPS and restrict administrative access at the reverse proxy/firewall. HTTP Basic credentials are only protected in transit by TLS.
 
 Change the password by editing `.env` and recreating the service:
 
