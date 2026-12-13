@@ -1,7 +1,8 @@
 (function () {
   const config = window.PORTAL_CONFIG || {};
   const params = new URLSearchParams(location.search);
-  const slug = params.get("showroom") || location.pathname.split("/").filter(Boolean)[0] || "palarivattom";
+  const requestedSlug = params.get("showroom") || location.pathname.split("/").filter(Boolean)[0] || "pvm";
+  const slug = requestedSlug === "palarivattom" ? "pvm" : requestedSlug;
   let showroom = (config.showrooms || {})[slug] || config.showrooms.palarivattom;
   const attribution = { showroom: slug, source: params.get("source") || "direct", campaign: params.get("campaign") || "", qr: params.get("qr") || "" };
   let rating = null;
