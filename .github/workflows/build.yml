@@ -1,0 +1,20 @@
+name: Build and validate
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Build application image
+        run: docker build -t jayalakshmi-customer-experience:test .
