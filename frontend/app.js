@@ -45,7 +45,6 @@
       if (!response.ok) throw new Error(data.detail || "Submission failed");
       status.textContent = "Thank you. Your reference number is " + data.reference + ".";
       event.target.reset();
-      track("feedback_submitted", {rating:body.rating});
     } catch (error) { status.textContent = "We could not submit your feedback. Please try again or contact us on WhatsApp."; }
   });
 })();
