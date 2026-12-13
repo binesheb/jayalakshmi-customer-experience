@@ -27,6 +27,18 @@
     stars.forEach(star => { const active = Number(star.dataset.rating) <= rating; star.classList.toggle("is-selected", active); star.setAttribute("aria-pressed", String(Number(star.dataset.rating) === rating)); });
     hint.textContent = ["","Poor","Could be better","Good","Very good","Excellent"][rating] + " — thank you for sharing.";
     track("rating_selected", {rating});
+    if (rating < 4) {
+      const message = [
+        "Hello Jayalakshmi Silks Customer Care,",
+        "I would like assistance regarding my showroom visit.",
+        "Showroom: " + showroom.name,
+        "My rating: " + rating + "/5 stars",
+        "Please hear my feedback and help resolve my concern."
+      ].join("\\n");
+      const supportUrl = "https://wa.me/" + config.whatsappNumber + "?text=" + encodeURIComponent(message);
+      window.open(supportUrl, "_blank", "noopener,noreferrer");
+      hint.textContent = "We’re sorry your experience fell short. Customer Care is opening on WhatsApp to assist you.";
+    }
   }));
   google.addEventListener("click", () => track("google_review_click", {rating}));
   whatsapp.addEventListener("click", () => track("whatsapp_support_click", {rating}));
