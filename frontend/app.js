@@ -4,6 +4,7 @@
   const requestedSlug = params.get("showroom") || location.pathname.split("/").filter(Boolean)[0] || "pvm";
   const slug = requestedSlug === "palarivattom" ? "pvm" : requestedSlug;
   let showroom = (config.showrooms || {})[slug] || config.showrooms.palarivattom;
+  let reviewUrl = "#";
   const attribution = { showroom: slug, source: params.get("source") || "direct", campaign: params.get("campaign") || "", qr: params.get("qr") || "" };
   let rating = null;
   const stars = [...document.querySelectorAll(".star")];
@@ -16,20 +17,23 @@
         const data = await response.json();
         const found = (data.showrooms || []).find(item => item.slug === slug);
         const alias = (data.aliases || []).find(item => item.slug === slug);
-        if (found) showroom = { name: found.name, responsePromise: found.response_promise };
+        if (found) showroom = { name: found.name, responsePromise: found.response_promise, businessId: found.business_id };
         else if (alias) {
-          showroom = { name: alias.name, responsePromise: alias.response_promise };
+          showroom = { name: alias.name, responsePromise: alias.response_promise, businessId: alias.business_id };
           attribution.showroom = alias.canonical_slug;
         }
       }
     } catch (e) { console.warn("Showroom directory unavailable; using local defaults.", e); }
     document.getElementById("showroom-label").textContent = showroom.name.toUpperCase() + " SHOWROOM";
     document.getElementById("response-promise").textContent = showroom.responsePromise;
+    reviewUrl = showroom.businessId ? "https://search.google.com/local/writereview?placeid=" + encodeURIComponent(showroom.businessId) : "#";
+    google.href = reviewUrl;
+    google.setAttribute("aria-disabled", String(reviewUrl === "#"));
   }
   resolveShowroom();
   const google = document.getElementById("google-review");
   const whatsapp = document.getElementById("whatsapp-support");
-  google.href = config.googleReviewUrl || "#";
+  google.href = "#";
   whatsapp.href = "https://wa.me/" + config.whatsappNumber + "?text=" + encodeURIComponent(config.whatsappMessage || "Hello, I would like to share feedback.");
 
   async function track(event, extra = {}) {
@@ -56,12 +60,11 @@
       window.open(supportUrl, "_blank", "noopener,noreferrer");
       hint.textContent = "We’re sorry your experience fell short. Customer Care is opening on WhatsApp to assist you.";
     } else {
-      const reviewUrl = config.googleReviewUrl || "#";
       if (reviewUrl !== "#") {
         window.open(reviewUrl, "_blank", "noopener,noreferrer");
         hint.textContent = "Thank you for your rating. Google Reviews is opening so you can share your experience.";
       } else {
-        hint.textContent = "Thank you for your rating. Please use the Google review link below to share your experience.";
+        hint.textContent = "Google Reviews is not configured for this showroom yet. Please contact Customer Care.";
       }
     }
   }));
