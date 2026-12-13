@@ -2,14 +2,25 @@
   const config = window.PORTAL_CONFIG || {};
   const params = new URLSearchParams(location.search);
   const slug = params.get("showroom") || location.pathname.split("/").filter(Boolean)[0] || "palarivattom";
-  const showroom = (config.showrooms || {})[slug] || config.showrooms.palarivattom;
+  let showroom = (config.showrooms || {})[slug] || config.showrooms.palarivattom;
   const attribution = { showroom: slug, source: params.get("source") || "direct", campaign: params.get("campaign") || "", qr: params.get("qr") || "" };
   let rating = null;
   const stars = [...document.querySelectorAll(".star")];
   const hint = document.getElementById("rating-hint");
   const status = document.getElementById("form-status");
-  document.getElementById("showroom-label").textContent = showroom.name.toUpperCase() + " SHOWROOM";
-  document.getElementById("response-promise").textContent = showroom.responsePromise;
+  async function resolveShowroom() {
+    try {
+      const response = await fetch("/api/showrooms");
+      if (response.ok) {
+        const data = await response.json();
+        const found = (data.showrooms || []).find(item => item.slug === slug);
+        if (found) showroom = { name: found.name, responsePromise: found.response_promise };
+      }
+    } catch (e) { console.warn("Showroom directory unavailable; using local defaults.", e); }
+    document.getElementById("showroom-label").textContent = showroom.name.toUpperCase() + " SHOWROOM";
+    document.getElementById("response-promise").textContent = showroom.responsePromise;
+  }
+  resolveShowroom();
   const google = document.getElementById("google-review");
   const whatsapp = document.getElementById("whatsapp-support");
   google.href = config.googleReviewUrl || "#";
