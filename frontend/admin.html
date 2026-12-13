@@ -27,7 +27,9 @@ async function load(){try{await loadShowrooms();const q=new URLSearchParams({day
 async function loadShowrooms(){
  const data=await api("/api/admin/showrooms");
  const rows=data.showrooms||[];
+ const selectedShowroom=$("showroom").value;
  $("showroom").innerHTML='<option value="">All showrooms</option>'+rows.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' ('+esc(x.code)+')</option>').join("");
+ $("showroom").value=selectedShowroom;
  $("showroom-list").innerHTML=rows.length?'<table><thead><tr><th>Showroom</th><th>Short code</th><th>Customer URL</th><th>QR link</th></tr></thead><tbody>'+rows.map(x=>{const url="https://cloud.jayalakshmi.in/"+x.slug;return '<tr><td>'+esc(x.name)+'</td><td><strong>'+esc(x.code)+'</strong></td><td><a href="'+url+'" target="_blank" rel="noopener">'+url+'</a></td><td><a href="https://api.qrserver.com/v1/create-qr-code/?size=240x240&data='+encodeURIComponent(url)+'" target="_blank" rel="noopener">Open QR code</a></td></tr>';}).join("")+'</tbody></table>':'<p class="muted">No showrooms created yet.</p>';
 }
 $("showroom-form").onsubmit=async e=>{
