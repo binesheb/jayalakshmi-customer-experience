@@ -89,6 +89,11 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
         CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
         """)
+        # Backward-compatible migration for existing SQLite databases.
+        showroom_columns = {row["name"] for row in conn.execute("PRAGMA table_info(showrooms)").fetchall()}
+        if "business_id" not in showroom_columns:
+            conn.execute("ALTER TABLE showrooms ADD COLUMN business_id TEXT NOT NULL DEFAULT ''")
+
         # Seed existing showroom identities and the requested Kochi codes.
         known = [
             ("Palarivattom", "PVM", "pvm"),
@@ -143,12 +148,14 @@ class FeedbackIn(BaseModel):
 class ShowroomCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     code: str = Field(min_length=2, max_length=12, pattern="^[A-Za-z0-9-]+$")
-    response_promise: str = Field(default="Our customer care team aims to review your concern and get back to you within 24 hours.", max_length=300)
+    business_id: str = Field(min_length=3, max_length=200)
+    response_promise: str = Field(default="Our customer care team aims to review your concern and get back to you within 300)
 
 
 class ShowroomUpdate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     code: str = Field(min_length=2, max_length=12, pattern="^[A-Za-z0-9-]+$")
+    business_id: str = Field(min_length=3, max_length=200)
     response_promise: str = Field(default="", max_length=300)
     active: bool = True
 
@@ -170,7 +177,7 @@ def admin(credentials: HTTPBasicCredentials = Depends(security)) -> str:
 @app.get("/api/showrooms")
 def list_public_showrooms():
     with db() as conn:
-        rows = conn.execute("SELECT id,name,code,slug,response_promise FROM showrooms WHERE active=1 ORDER BY name").fetchall()
+        rows = conn.execute("SELECT id,name,code,slug,business_id,response_promise FROM showrooms WHERE active=1 ORDER BY name").fetchall()
         aliases = conn.execute(
             "SELECT a.old_slug AS slug,s.slug AS canonical_slug,s.name,s.response_promise "
             "FROM showroom_aliases a JOIN showrooms s ON s.id=a.showroom_id WHERE s.active=1"
@@ -187,19 +194,19 @@ def create_showroom(payload: ShowroomCreate, _: str = Depends(admin)):
     with db() as conn:
         try:
             cur = conn.execute(
-                "INSERT INTO showrooms(name,code,slug,response_promise,created_at) VALUES(?,?,?,?,?)",
-                (name, code, slug, payload.response_promise.strip(), now),
+                "INSERT INTO showrooms(name,code,slug,business_id,response_promise,created_at) VALUES(?,?,?,?,?,?)",
+                (name, code, slug, payload.business_id.strip(), payload.response_promise.strip(), now),
             )
         except sqlite3.IntegrityError:
             raise HTTPException(409, "That showroom code or URL already exists. Choose another short code.")
     return {"created": True, "showroom": {"id": cur.lastrowid, "name": name, "code": code, "slug": slug,
-            "url": f"https://cloud.jayalakshmi.in/{slug}"}}
+            "business_id": payload.business_id.strip(), "url": f"https://cloud.jayalakshmi.in/{slug}"}}
 
 
 @app.get("/api/admin/showrooms")
 def list_admin_showrooms(_: str = Depends(admin)):
     with db() as conn:
-        rows = conn.execute("SELECT id,name,code,slug,response_promise,active,created_at FROM showrooms ORDER BY name").fetchall()
+        rows = conn.execute("SELECT id,name,code,slug,business_id,response_promise,active,created_at FROM showrooms ORDER BY name").fetchall()
     return {"showrooms": [dict(row) for row in rows]}
 
 
@@ -209,7 +216,7 @@ def update_showroom(showroom_id: int, payload: ShowroomUpdate, _: str = Depends(
     code = payload.code.strip().upper()
     new_slug = code.lower()
     with db() as conn:
-        current = conn.execute("SELECT id,name,code,slug FROM showrooms WHERE id=?", (showroom_id,)).fetchone()
+        current = conn.execute("SELECT id,name,code,slug,business_id FROM showrooms WHERE id=?", (showroom_id,)).fetchone()
         if not current:
             raise HTTPException(404, "Showroom not found")
         old_slug = current["slug"]
@@ -222,19 +229,19 @@ def update_showroom(showroom_id: int, payload: ShowroomUpdate, _: str = Depends(
                 (old_slug, showroom_id, datetime.now(timezone.utc).isoformat()),
             )
             try:
-                conn.execute("UPDATE showrooms SET name=?,code=?,slug=?,response_promise=?,active=? WHERE id=?",
-                             (name, code, new_slug, payload.response_promise.strip(), int(payload.active), showroom_id))
+                conn.execute("UPDATE showrooms SET name=?,code=?,slug=?,business_id=?,response_promise=?,active=? WHERE id=?",
+                             (name, code, new_slug, payload.business_id.strip(), payload.response_promise.strip(), int(payload.active), showroom_id))
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "That short code or URL is already in use.")
             conn.execute("UPDATE events SET showroom=? WHERE showroom=?", (new_slug, old_slug))
             conn.execute("UPDATE feedback SET showroom=? WHERE showroom=?", (new_slug, old_slug))
         else:
             try:
-                conn.execute("UPDATE showrooms SET name=?,code=?,response_promise=?,active=? WHERE id=?",
-                             (name, code, payload.response_promise.strip(), int(payload.active), showroom_id))
+                conn.execute("UPDATE showrooms SET name=?,code=?,business_id=?,response_promise=?,active=? WHERE id=?",
+                             (name, code, payload.business_id.strip(), payload.response_promise.strip(), int(payload.active), showroom_id))
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "That short code is already in use.")
-        updated = conn.execute("SELECT id,name,code,slug,response_promise,active FROM showrooms WHERE id=?", (showroom_id,)).fetchone()
+        updated = conn.execute("SELECT id,name,code,slug,business_id,response_promise,active FROM showrooms WHERE id=?", (showroom_id,)).fetchone()
     return {"updated": True, "showroom": {**dict(updated), "url": f"https://cloud.jayalakshmi.in/{updated['slug']}"}}
 
 
