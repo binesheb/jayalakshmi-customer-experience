@@ -149,7 +149,7 @@ class ShowroomCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     code: str = Field(min_length=2, max_length=12, pattern="^[A-Za-z0-9-]+$")
     business_id: str = Field(min_length=3, max_length=200)
-    response_promise: str = Field(default="Our customer care team aims to review your concern and get back to you within 300)
+    response_promise: str = Field(default="Our customer care team aims to review your concern and get back to you within 24 hours.", max_length=300)
 
 
 class ShowroomUpdate(BaseModel):
