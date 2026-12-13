@@ -6,7 +6,8 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 
 - Mobile-friendly customer page for all six showroom slugs.
 - 1–5 star rating capture.
-- Google review link and WhatsApp customer-care link available to every visitor, regardless of rating.
+- Ratings below 4 stars (1–3) immediately open WhatsApp Customer Care with the showroom and selected rating pre-filled. Ratings of 4–5 remain eligible to continue to the Google review link.
+- WhatsApp support remains available to every visitor through the Contact Customer Care link.
 - Customer feedback submission with optional name and phone.
 - SQLite persistence on a Docker named volume.
 - Admin dashboard protected by HTTP Basic authentication.
@@ -118,7 +119,7 @@ Events: `page_view`, `rating_selected`, `google_review_click`, `whatsapp_support
 - A page visit is not automatically a QR scan. QR attribution is captured only when a QR-specific URL parameter is supplied.
 - A WhatsApp click is not a complaint submission.
 - A Google review-link click is not proof that a review was published.
-- A rating selection is feedback data, not a public-review filter.
+- A 1–3 star rating immediately routes the customer to Customer Care on WhatsApp; a 4–5 star rating leaves the Google review option available.
 - Complaint submissions are stored separately as cases and can be assigned and resolved.
 
 Example QR URL:
