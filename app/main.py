@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import os
+import secrets
+import sqlite3
+import uuid
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from typing import Optional
+
+from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi.responses import FileResponse
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIR = BASE_DIR / "frontend"
+DB_PATH = os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "customer-experience.db"))
+ADMIN_USER = os.getenv("ADMIN_USERNAME", "admin")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+security = HTTPBasic()
+app = FastAPI(title="Jayalakshmi Silks Customer Experience API", version="1.0.0")
+
+
+def db() -> sqlite3.Connection:
+    Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def init_db() -> None:
+    with db() as conn:
+        conn.executescript("""
+        CREATE TABLE IF NOT EXISTS events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          event_id TEXT NOT NULL UNIQUE,
+          event_name TEXT NOT NULL,
+          showroom TEXT NOT NULL,
+          source TEXT NOT NULL DEFAULT 'direct',
+          campaign TEXT NOT NULL DEFAULT '',
+          qr TEXT NOT NULL DEFAULT '',
+          rating INTEGER,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS feedback (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          reference TEXT NOT NULL UNIQUE,
+          showroom TEXT NOT NULL,
+          rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+          message TEXT NOT NULL,
+          customer_name TEXT NOT NULL DEFAULT '',
+          phone TEXT NOT NULL DEFAULT '',
+          status TEXT NOT NULL DEFAULT 'pending',
+          assigned_to TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          first_response_at TEXT,
+          resolved_at TEXT,
+          internal_note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+        CREATE INDEX IF NOT EXISTS idx_events_showroom ON events(showroom);
+        CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
+        CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
+        """)
+
+
+@app.on_event("startup")
+def startup() -> None:
+    init_db()
+
+
+class EventIn(BaseModel):
+    event: str = Field(min_length=2, max_length=50)
+    showroom: str = Field(default="palarivattom", min_length=2, max_length=60)
+    source: str = Field(default="direct", max_length=80)
+    campaign: str = Field(default="", max_length=120)
+    qr: str = Field(default="", max_length=120)
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
+
+
+class FeedbackIn(BaseModel):
+    showroom: str = Field(default="palarivattom", min_length=2, max_length=60)
+    rating: int = Field(ge=1, le=5)
+    message: str = Field(min_length=5, max_length=4000)
+    customer_name: str = Field(default="", max_length=120)
+    phone: str = Field(default="", max_length=30)
+
+
+class CaseUpdate(BaseModel):
+    status: str = Field(pattern="^(pending|assigned|in_progress|resolved)$")
+    assigned_to: str = Field(default="", max_length=120)
+    internal_note: str = Field(default="", max_length=4000)
+
+
+def admin(credentials: HTTPBasicCredentials = Depends(security)) -> str:
+    valid_user = secrets.compare_digest(credentials.username.encode(), ADMIN_USER.encode())
+    valid_pass = bool(ADMIN_PASSWORD) and secrets.compare_digest(credentials.password.encode(), ADMIN_PASSWORD.encode())
+    if not (valid_user and valid_pass):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin credentials", headers={"WWW-Authenticate": "Basic"})
+    return credentials.username
+
+
+@app.get("/api/health")
+def health():
+    with db() as conn:
+        conn.execute("SELECT 1").fetchone()
+    return {"status": "ok", "service": "customer-experience", "version": "1.0.0"}
+
+
+@app.post("/api/events", status_code=202)
+def record_event(payload: EventIn):
+    allowed = {"page_view", "rating_selected", "google_review_click", "whatsapp_support_click", "feedback_submitted"}
+    if payload.event not in allowed:
+        raise HTTPException(422, "Unsupported event type")
+    event_id = str(uuid.uuid4())
+    created_at = datetime.now(timezone.utc).isoformat()
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO events(event_id,event_name,showroom,source,campaign,qr,rating,created_at) VALUES(?,?,?,?,?,?,?,?)",
+            (event_id, payload.event, payload.showroom, payload.source, payload.campaign, payload.qr, payload.rating, created_at),
+        )
+    return {"accepted": True, "event_id": event_id}
+
+
+@app.post("/api/feedback", status_code=201)
+def submit_feedback(payload: FeedbackIn):
+    reference = "JS-" + uuid.uuid4().hex[:10].upper()
+    created_at = datetime.now(timezone.utc).isoformat()
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO feedback(reference,showroom,rating,message,customer_name,phone,created_at) VALUES(?,?,?,?,?,?,?)",
+            (reference, payload.showroom, payload.rating, payload.message.strip(), payload.customer_name.strip(), payload.phone.strip(), created_at),
+        )
+        conn.execute(
+            "INSERT INTO events(event_id,event_name,showroom,source,campaign,qr,rating,created_at) VALUES(?,?,?,?,?,?,?,?)",
+            (str(uuid.uuid4()), "feedback_submitted", payload.showroom, "portal", "", "", payload.rating, created_at),
+        )
+    return {"accepted": True, "reference": reference, "message": "Thank you. Your feedback has been recorded."}
+
+
+@app.get("/api/admin/summary")
+def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days: int = Query(30, ge=1, le=365)):
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+    with db() as conn:
+        where = "created_at >= ?"
+        args: list = [since]
+        if showroom:
+            where += " AND showroom = ?"
+            args.append(showroom)
+        events = conn.execute(
+            f"SELECT event_name, COUNT(*) AS total FROM events WHERE {where} GROUP BY event_name ORDER BY event_name", args
+        ).fetchall()
+        ratings = conn.execute(
+            f"SELECT rating, COUNT(*) AS total FROM events WHERE {where} AND rating IS NOT NULL GROUP BY rating ORDER BY rating", args
+        ).fetchall()
+        cases = conn.execute(
+            f"SELECT status, COUNT(*) AS total FROM feedback WHERE created_at >= ?" + (" AND showroom = ?" if showroom else "") + " GROUP BY status",
+            [since] + ([showroom] if showroom else []),
+        ).fetchall()
+        total_feedback = conn.execute(
+            "SELECT COUNT(*) FROM feedback WHERE created_at >= ?" + (" AND showroom = ?" if showroom else ""),
+            [since] + ([showroom] if showroom else []),
+        ).fetchone()[0]
+    return {"period_days": days, "showroom": showroom or "all", "events": [dict(x) for x in events],
+            "ratings": [dict(x) for x in ratings], "cases_by_status": [dict(x) for x in cases],
+            "submitted_feedback": total_feedback}
+
+
+@app.get("/api/admin/cases")
+def admin_cases(_: str = Depends(admin), case_status: Optional[str] = None, showroom: Optional[str] = None, limit: int = Query(100, ge=1, le=500)):
+    sql = "SELECT * FROM feedback WHERE 1=1"
+    args: list = []
+    if case_status:
+        sql += " AND status = ?"; args.append(case_status)
+    if showroom:
+        sql += " AND showroom = ?"; args.append(showroom)
+    sql += " ORDER BY created_at DESC LIMIT ?"; args.append(limit)
+    with db() as conn:
+        rows = conn.execute(sql, args).fetchall()
+    return {"cases": [dict(row) for row in rows]}
+
+
+@app.patch("/api/admin/cases/{reference}")
+def update_case(reference: str, payload: CaseUpdate, _: str = Depends(admin)):
+    now = datetime.now(timezone.utc).isoformat()
+    with db() as conn:
+        row = conn.execute("SELECT status, first_response_at FROM feedback WHERE reference = ?", (reference,)).fetchone()
+        if not row:
+            raise HTTPException(404, "Case not found")
+        first_response = row["first_response_at"]
+        if payload.status in {"assigned", "in_progress", "resolved"} and not first_response:
+            first_response = now
+        resolved_at = now if payload.status == "resolved" else None
+        conn.execute(
+            "UPDATE feedback SET status=?, assigned_to=?, internal_note=?, first_response_at=?, resolved_at=? WHERE reference=?",
+            (payload.status, payload.assigned_to.strip(), payload.internal_note.strip(), first_response, resolved_at, reference),
+        )
+    return {"updated": True, "reference": reference, "status": payload.status}
+
+
+@app.get("/")
+def dashboard():
+    return FileResponse(FRONTEND_DIR / "admin.html")
+
+
+@app.get("/{showroom_slug}")
+def customer_page(showroom_slug: str):
+    if showroom_slug.startswith("api"):
+        raise HTTPException(404)
+    return FileResponse(FRONTEND_DIR / "index.html")
+
+
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
