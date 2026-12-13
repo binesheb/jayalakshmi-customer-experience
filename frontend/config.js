@@ -5,7 +5,9 @@ window.PORTAL_CONFIG = {
   // Confirm this URL against the verified Google Business Profile before production.
   googleReviewUrl: "https://search.google.com/local/writereview?placeid=ChIJPQw44W8NCDsRAPEjEOutvs0",
   showrooms: {
+    pvm: { name: "Palarivattom", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
     palarivattom: { name: "Palarivattom", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
+    cok: { name: "Kochi", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
     calicut: { name: "Calicut", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
     thrissur: { name: "Thrissur", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
     mangalore: { name: "Mangalore", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
