@@ -101,10 +101,18 @@ def init_db() -> None:
         ]
         now = datetime.now(timezone.utc).isoformat()
         for name, code, slug in known:
-            conn.execute(
-                "INSERT OR IGNORE INTO showrooms(name,code,slug,created_at) VALUES(?,?,?,?)",
-                (name, code, slug, now),
-            )
+            # Do not recreate a seeded showroom that an admin has renamed; its old
+            # URL is retained in showroom_aliases for backward compatibility.
+            exists = conn.execute(
+                "SELECT 1 FROM showrooms WHERE code=? OR slug=? UNION ALL "
+                "SELECT 1 FROM showroom_aliases WHERE old_slug=? LIMIT 1",
+                (code, slug, slug),
+            ).fetchone()
+            if not exists:
+                conn.execute(
+                    "INSERT INTO showrooms(name,code,slug,created_at) VALUES(?,?,?,?)",
+                    (name, code, slug, now),
+                )
         conn.execute("UPDATE events SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE feedback SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE showrooms SET name='Jayalakshmi Silks MG Road Kochi' WHERE code='COK' AND slug='cok'")
