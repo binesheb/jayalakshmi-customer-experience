@@ -88,11 +88,11 @@ def init_db() -> None:
         known = [
             ("Palarivattom", "PVM", "pvm"),
             ("Kochi", "COK", "cok"),
-            ("Calicut", "CAL", "calicut"),
-            ("Thrissur", "THR", "thrissur"),
-            ("Mangalore", "MNG", "mangalore"),
-            ("Trivandrum", "TVM", "trivandrum"),
-            ("MG Road Ernakulam", "MGR", "mg-road"),
+            ("Calicut", "CALICUT", "calicut"),
+            ("Thrissur", "THRISSUR", "thrissur"),
+            ("Mangalore", "MANGALORE", "mangalore"),
+            ("Trivandrum", "TRIVANDRUM", "trivandrum"),
+            ("MG Road Ernakulam", "MG-ROAD", "mg-road"),
         ]
         now = datetime.now(timezone.utc).isoformat()
         for name, code, slug in known:
