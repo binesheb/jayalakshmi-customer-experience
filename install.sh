@@ -37,16 +37,15 @@ else
 fi
 cd "$INSTALL_DIR"
 
+GENERATED_ADMIN_PASSWORD=""
+GENERATED_ADMIN_USERNAME=""
 if [[ ! -f .env ]]; then
   cp .env.example .env
-  PASSWORD="$(openssl rand -base64 36 | tr -d '\n' | tr '/+' '_-')"
-  sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$PASSWORD|" .env
+  GENERATED_ADMIN_PASSWORD="$(openssl rand -base64 36 | tr -d '\n' | tr '/+' '_-')"
+  sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$GENERATED_ADMIN_PASSWORD|" .env
   chmod 600 .env
-  echo
-  echo "A unique admin password was generated and saved in $INSTALL_DIR/.env"
-  echo "ADMIN_USERNAME and ADMIN_PASSWORD are required to sign in."
-  echo "Retrieve the password securely on the server with: sudo grep '^ADMIN_PASSWORD=' $INSTALL_DIR/.env"
-  echo "Do not share the .env file or expose it publicly."
+  GENERATED_ADMIN_USERNAME="$(sed -n 's/^ADMIN_USERNAME=//p' .env | tail -n1)"
+  GENERATED_ADMIN_USERNAME="${GENERATED_ADMIN_USERNAME:-admin}"
 fi
 
 docker compose up -d --build
@@ -57,6 +56,18 @@ for attempt in $(seq 1 40); do
     echo "Customer Experience is healthy on port $PORT."
     echo "Dashboard: http://SERVER-IP:$PORT/"
     echo "Palarivattom: http://SERVER-IP:$PORT/palarivattom"
+    if [[ -n "$GENERATED_ADMIN_PASSWORD" ]]; then
+      echo
+      echo "============================================================"
+      echo " FIRST-INSTALL ADMIN LOGIN — SAVE THESE CREDENTIALS NOW"
+      echo "============================================================"
+      echo "Username: $GENERATED_ADMIN_USERNAME"
+      echo "Password: $GENERATED_ADMIN_PASSWORD"
+      echo "Login URL: http://SERVER-IP:$PORT/"
+      echo "The password is also stored in $INSTALL_DIR/.env (mode 600)."
+      echo "This password will not be displayed again on subsequent runs."
+      echo "============================================================"
+    fi
     exit 0
   fi
   sleep 3
