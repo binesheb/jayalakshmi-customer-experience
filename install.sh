@@ -8,7 +8,6 @@ if [[ "${EUID}" -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 
 PACKAGES=()
 command -v git >/dev/null || PACKAGES+=(git)
 command -v curl >/dev/null || PACKAGES+=(curl)
-command -v openssl >/dev/null || PACKAGES+=(openssl)
 if ! command -v docker >/dev/null; then
   PACKAGES+=(docker.io docker-compose-v2)
 elif ! docker compose version >/dev/null 2>&1; then
@@ -37,15 +36,13 @@ else
 fi
 cd "$INSTALL_DIR"
 
-GENERATED_ADMIN_PASSWORD=""
-GENERATED_ADMIN_USERNAME=""
+FIRST_INSTALL="false"
 if [[ ! -f .env ]]; then
   cp .env.example .env
-  GENERATED_ADMIN_PASSWORD="$(openssl rand -base64 36 | tr -d '\n' | tr '/+' '_-')"
-  sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$GENERATED_ADMIN_PASSWORD|" .env
+  sed -i 's|^ADMIN_USERNAME=.*|ADMIN_USERNAME=admin|' .env
+  sed -i 's|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=admin|' .env
   chmod 600 .env
-  GENERATED_ADMIN_USERNAME="$(sed -n 's/^ADMIN_USERNAME=//p' .env | tail -n1)"
-  GENERATED_ADMIN_USERNAME="${GENERATED_ADMIN_USERNAME:-admin}"
+  FIRST_INSTALL="true"
 fi
 
 docker compose up -d --build
@@ -56,16 +53,16 @@ for attempt in $(seq 1 40); do
     echo "Customer Experience is healthy on port $PORT."
     echo "Dashboard: http://SERVER-IP:$PORT/"
     echo "Palarivattom: http://SERVER-IP:$PORT/palarivattom"
-    if [[ -n "$GENERATED_ADMIN_PASSWORD" ]]; then
+    if [[ "$FIRST_INSTALL" == "true" ]]; then
       echo
       echo "============================================================"
-      echo " FIRST-INSTALL ADMIN LOGIN — SAVE THESE CREDENTIALS NOW"
+      echo " FIRST-INSTALL ADMIN LOGIN"
       echo "============================================================"
-      echo "Username: $GENERATED_ADMIN_USERNAME"
-      echo "Password: $GENERATED_ADMIN_PASSWORD"
+      echo "Username: admin"
+      echo "Password: admin"
       echo "Login URL: http://SERVER-IP:$PORT/"
-      echo "The password is also stored in $INSTALL_DIR/.env (mode 600)."
-      echo "This password will not be displayed again on subsequent runs."
+      echo "IMPORTANT: Change this default password before public launch."
+      echo "Credentials are stored in $INSTALL_DIR/.env (mode 600)."
       echo "============================================================"
     fi
     exit 0
