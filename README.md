@@ -36,7 +36,7 @@ Then run from a server shell:
 ```bash
 git clone https://github.com/binesheb/jayalakshmi-customer-experience.git
 cd jayalakshmi-customer-experience
-sudo bash install.sh
+sudo INSTALL_DIR="$PWD" bash install.sh
 ```
 
 The installer:
