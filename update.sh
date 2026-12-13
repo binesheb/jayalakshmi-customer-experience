@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Safe updater for Jayalakshmi Silks Customer Experience.
+# Run from the repository: sudo bash update.sh
+set -Eeuo pipefail
+
+REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
+INSTALL_DIR="${INSTALL_DIR:-/mnt/storage/appdata/jayalakshmi-customer-experience}"
+BRANCH="${UPDATE_BRANCH:-main}"
+HEALTH_PATH="/api/health"
+HEALTH_ATTEMPTS="${HEALTH_ATTEMPTS:-40}"
+HEALTH_DELAY="${HEALTH_DELAY:-3}"
+
+log() { printf '\n[%s] %s\n' "$(date '+%F %T')" "$*"; }
+die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+
+[[ "${EUID}" -eq 0 ]] || die "Run with sudo: sudo bash update.sh"
+command -v git >/dev/null 2>&1 || die "Git is required. Run install.sh first."
+command -v docker >/dev/null 2>&1 || die "Docker is required. Run install.sh first."
+docker compose version >/dev/null 2>&1 || die "Docker Compose plugin is required."
+
+[[ -d "$INSTALL_DIR/.git" ]] || die "Repository not found at $INSTALL_DIR. Set INSTALL_DIR to the existing clone; update.sh will not clone or overwrite a different directory."
+cd "$INSTALL_DIR"
+
+REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "Unable to identify the Git repository."
+[[ "$REPO_ROOT" == "$INSTALL_DIR" ]] || die "Repository root mismatch: expected $INSTALL_DIR, found $REPO_ROOT."
+git config --global --add safe.directory "$INSTALL_DIR" >/dev/null 2>&1 || true
+
+[[ -f docker-compose.yml ]] || die "docker-compose.yml is missing."
+[[ -f .env ]] || die ".env is missing. Refusing to recreate configuration; restore it before updating."
+[[ -f Dockerfile ]] || die "Dockerfile is missing."
+
+LOCK_FILE="/tmp/jayalakshmi-customer-experience-update.lock"
+exec 9>"$LOCK_FILE"
+flock -n 9 || die "Another update is already running."
+
+CURRENT_BRANCH="$(git branch --show-current)"
+[[ "$CURRENT_BRANCH" == "$BRANCH" ]] || die "Expected branch '$BRANCH' but found '$CURRENT_BRANCH'. Switch branches manually before updating."
+
+if [[ -n "$(git status --porcelain)" ]]; then
+  git status --short
+  die "Working tree has local changes. Commit or safely back them up before updating; no files were changed."
+fi
+
+CURRENT_COMMIT="$(git rev-parse HEAD)"
+log "Current version: $CURRENT_COMMIT"
+log "Checking remote updates from origin/$BRANCH ..."
+
+git remote get-url origin >/dev/null 2>&1 || die "Git remote 'origin' is not configured."
+REMOTE_URL="$(git remote get-url origin)"
+[[ "$REMOTE_URL" == "$REPO_URL" || "$REMOTE_URL" == "git@github.com:binesheb/jayalakshmi-customer-experience.git" ]] || log "Notice: origin is configured as $REMOTE_URL"
+
+git fetch --prune origin "$BRANCH"
+REMOTE_COMMIT="$(git rev-parse "origin/$BRANCH")"
+
+if [[ "$CURRENT_COMMIT" == "$REMOTE_COMMIT" ]]; then
+  log "Already up to date. Rebuilding/restarting the service anyway."
+else
+  git merge-base --is-ancestor "$CURRENT_COMMIT" "$REMOTE_COMMIT" || die "Remote branch is not a fast-forward of this checkout. No reset or forced update was attempted."
+  log "Fast-forwarding to $REMOTE_COMMIT ..."
+  git merge --ff-only "origin/$BRANCH"
+fi
+
+UPDATED_COMMIT="$(git rev-parse HEAD)"
+log "Validating Docker Compose configuration ..."
+docker compose config --quiet || die "Compose configuration validation failed. Existing containers have not been intentionally stopped."
+
+log "Building updated application image ..."
+docker compose build customer-experience
+
+log "Applying update and restarting the application ..."
+# Deliberately do not use 'down -v', 'down', or volume deletion.
+docker compose up -d --no-deps customer-experience
+
+APP_PORT="$(sed -n 's/^APP_PORT=//p' .env | tail -n 1 | tr -d '\r' | tr -d ' ')"
+APP_PORT="${APP_PORT:-3004}"
+[[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] || die "Invalid APP_PORT in .env: $APP_PORT"
+
+log "Waiting for health check at http://127.0.0.1:$APP_PORT$HEALTH_PATH ..."
+HEALTHY="false"
+for ((attempt=1; attempt<=HEALTH_ATTEMPTS; attempt++)); do
+  if curl --silent --show-error --fail --max-time 5 "http://127.0.0.1:$APP_PORT$HEALTH_PATH" >/dev/null 2>&1; then
+    HEALTHY="true"
+    break
+  fi
+  sleep "$HEALTH_DELAY"
+done
+
+if [[ "$HEALTHY" != "true" ]]; then
+  echo
+  docker compose ps || true
+  docker compose logs --tail=120 customer-experience || true
+  die "Health check failed. The update was applied but the service did not become healthy. Data volumes were not deleted; inspect logs before taking further action."
+fi
+
+log "Update completed successfully."
+echo "Previous commit: $CURRENT_COMMIT"
+echo "Current commit:  $UPDATED_COMMIT"
+echo "Service:         jayalakshmi-customer-experience"
+echo "Dashboard:       http://SERVER-IP:$APP_PORT/"
+echo "Health:          http://SERVER-IP:$APP_PORT$HEALTH_PATH"
+echo
+docker compose ps
+echo
+echo "Persistent Docker volume was preserved. No volume deletion was performed."
