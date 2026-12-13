@@ -8,7 +8,7 @@ if [[ "${EUID}" -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 
 command -v git >/dev/null || { apt-get update && apt-get install -y git; }
 if ! command -v docker >/dev/null; then
   apt-get update
-  apt-get install -y docker.io docker-compose-v2
+  apt-get install -y docker.io docker-compose-v2 curl openssl
   systemctl enable --now docker
 fi
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin is required."; exit 1; }
