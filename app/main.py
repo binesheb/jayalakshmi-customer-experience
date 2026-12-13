@@ -121,6 +121,21 @@ def init_db() -> None:
         conn.execute("UPDATE events SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE feedback SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE showrooms SET name='Jayalakshmi Silks MG Road Kochi' WHERE code='COK' AND slug='cok'")
+        # Default Google Business Profile Place IDs. Only fill blank values so
+        # IDs explicitly maintained by an administrator are never overwritten.
+        default_business_ids = {
+            "PVM": "ChIJPQw44W8NCDsRAPEjEOutvs0",
+            "COK": "ChIJXb1Ev00NCDsRg_kHxxQvHuc",
+            "CALICUT": "ChIJZX-sx2pZpjsRRQvOy74JmBQ",
+            "THRISSUR": "ChIJYft7EEHupzsRIblYORmBtsI",
+            "MANGALORE": "ChIJnxtrsjdbozsRlO7Gf4TEvwg",
+            "TRIVANDRUM": "ChIJa6xaCKS7BTsReUnES8ErEyE",
+        }
+        for showroom_code, place_id in default_business_ids.items():
+            conn.execute(
+                "UPDATE showrooms SET business_id=? WHERE code=? AND (business_id IS NULL OR TRIM(business_id)='')",
+                (place_id, showroom_code),
+            )
 
 
 @app.on_event("startup")
