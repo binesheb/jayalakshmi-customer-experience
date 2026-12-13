@@ -215,7 +215,7 @@ def create_showroom(payload: ShowroomCreate, _: str = Depends(admin)):
         except sqlite3.IntegrityError:
             raise HTTPException(409, "That showroom code or URL already exists. Choose another short code.")
     return {"created": True, "showroom": {"id": cur.lastrowid, "name": name, "code": code, "slug": slug,
-            "business_id": payload.business_id.strip(), "url": f"https://cloud.jayalakshmi.in/{slug}"}}
+            "business_id": payload.business_id.strip(), "url": f"http://cloud.jayalakshmi.in/{slug}"}}
 
 
 @app.get("/api/admin/showrooms")
@@ -257,7 +257,7 @@ def update_showroom(showroom_id: int, payload: ShowroomUpdate, _: str = Depends(
             except sqlite3.IntegrityError:
                 raise HTTPException(409, "That short code is already in use.")
         updated = conn.execute("SELECT id,name,code,slug,business_id,response_promise,active FROM showrooms WHERE id=?", (showroom_id,)).fetchone()
-    return {"updated": True, "showroom": {**dict(updated), "url": f"https://cloud.jayalakshmi.in/{updated['slug']}"}}
+    return {"updated": True, "showroom": {**dict(updated), "url": f"http://cloud.jayalakshmi.in/{updated['slug']}"}}
 
 
 @app.get("/api/health")
