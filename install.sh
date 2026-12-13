@@ -22,9 +22,15 @@ systemctl enable --now docker
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin installation failed."; exit 1; }
 
 if [[ -d "$INSTALL_DIR/.git" ]]; then
-  git -C "$INSTALL_DIR" fetch origin
-  git -C "$INSTALL_DIR" checkout "$BRANCH"
-  git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
+  if [[ -n "${SUDO_USER:-}" ]] && command -v runuser >/dev/null; then
+    runuser -u "$SUDO_USER" -- git -C "$INSTALL_DIR" fetch origin
+    runuser -u "$SUDO_USER" -- git -C "$INSTALL_DIR" checkout "$BRANCH"
+    runuser -u "$SUDO_USER" -- git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
+  else
+    git -C "$INSTALL_DIR" fetch origin
+    git -C "$INSTALL_DIR" checkout "$BRANCH"
+    git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
+  fi
 else
   mkdir -p "$(dirname "$INSTALL_DIR")"
   git clone --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
