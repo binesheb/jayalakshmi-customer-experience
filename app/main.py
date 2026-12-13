@@ -5,6 +5,7 @@ import secrets
 import sqlite3
 import uuid
 from datetime import datetime, timezone, timedelta
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
@@ -23,13 +24,21 @@ security = HTTPBasic()
 app = FastAPI(title="Jayalakshmi Silks Customer Experience API", version="1.0.0")
 
 
-def db() -> sqlite3.Connection:
+@contextmanager
+def db():
     Path(DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db() -> None:
