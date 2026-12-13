@@ -5,15 +5,18 @@ INSTALL_DIR="${INSTALL_DIR:-/opt/jayalakshmi-customer-experience}"
 BRANCH="${INSTALL_BRANCH:-main}"
 
 if [[ "${EUID}" -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
-NEED_PACKAGES=0
-command -v git >/dev/null || NEED_PACKAGES=1
-command -v curl >/dev/null || NEED_PACKAGES=1
-command -v openssl >/dev/null || NEED_PACKAGES=1
-command -v docker >/dev/null || NEED_PACKAGES=1
-docker compose version >/dev/null 2>&1 || NEED_PACKAGES=1
-if [[ "$NEED_PACKAGES" -eq 1 ]]; then
+PACKAGES=()
+command -v git >/dev/null || PACKAGES+=(git)
+command -v curl >/dev/null || PACKAGES+=(curl)
+command -v openssl >/dev/null || PACKAGES+=(openssl)
+if ! command -v docker >/dev/null; then
+  PACKAGES+=(docker.io docker-compose-v2)
+elif ! docker compose version >/dev/null 2>&1; then
+  PACKAGES+=(docker-compose-v2)
+fi
+if [[ "${#PACKAGES[@]}" -gt 0 ]]; then
   apt-get update
-  apt-get install -y git curl openssl docker.io docker-compose-v2
+  apt-get install -y "${PACKAGES[@]}"
 fi
 systemctl enable --now docker
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin installation failed."; exit 1; }
