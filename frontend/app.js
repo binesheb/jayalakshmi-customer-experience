@@ -35,8 +35,9 @@
     event.preventDefault();
     const message = document.getElementById("feedback-message").value.trim();
     if (message.length < 5) return;
+    if (!rating) { status.textContent = "Please select a star rating before submitting."; return; }
     status.textContent = "Submitting…";
-    const body = {showroom:slug, rating:rating || 3, message,
+    const body = {showroom:slug, rating, message,
       customer_name:document.getElementById("customer-name").value.trim(),
       phone:document.getElementById("customer-phone").value.trim()};
     try {
