@@ -37,13 +37,30 @@ fi
 cd "$INSTALL_DIR"
 
 FIRST_INSTALL="false"
+umask 077
 if [[ ! -f .env ]]; then
-  cp .env.example .env
-  sed -i 's|^ADMIN_USERNAME=.*|ADMIN_USERNAME=admin|' .env
-  sed -i 's|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=admin|' .env
-  chmod 600 .env
+  if [[ -f .env.example ]]; then cp .env.example .env; else touch .env; fi
   FIRST_INSTALL="true"
 fi
+
+# Add missing settings and replace the example password with a unique secret.
+set_env_default() {
+  local key="$1" value="$2" current
+  if grep -q "^${key}=" .env; then
+    current="$(sed -n "s/^${key}=//p" .env | tail -n1 | tr -d "\r")"
+    if [[ -z "$current" || "$current" == "CHANGE-THIS-TO-A-LONG-RANDOM-PASSWORD" ]]; then
+      sed -i "s|^${key}=.*|${key}=${value}|" .env
+    fi
+  else
+    printf "%s=%s\n" "$key" "$value" >> .env
+  fi
+}
+BOOTSTRAP_PASSWORD="$(openssl rand -hex 24 2>/dev/null || od -An -N24 -tx1 /dev/urandom | tr -d " \n")"
+set_env_default ADMIN_USERNAME admin
+set_env_default ADMIN_PASSWORD "$BOOTSTRAP_PASSWORD"
+set_env_default APP_PORT 3004
+set_env_default APP_TIMEZONE Asia/Kolkata
+chmod 600 .env
 
 docker compose up -d --build
 PORT="$(sed -n 's/^APP_PORT=//p' .env | tail -n1)"
@@ -58,10 +75,10 @@ for attempt in $(seq 1 40); do
       echo "============================================================"
       echo " FIRST-INSTALL ADMIN LOGIN"
       echo "============================================================"
-      echo "Username: admin"
-      echo "Password: admin"
+      echo "Username: $(sed -n 's/^ADMIN_USERNAME=//p' .env | tail -n1)"
+      echo "Password: $(sed -n 's/^ADMIN_PASSWORD=//p' .env | tail -n1)"
       echo "Login URL: http://SERVER-IP:$PORT/"
-      echo "IMPORTANT: Change this default password before public launch."
+      echo "IMPORTANT: Store this password securely. Change it if it has been shared."
       echo "Credentials are stored in $INSTALL_DIR/.env (mode 600)."
       echo "============================================================"
     fi
