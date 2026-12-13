@@ -1,16 +1,15 @@
 window.PORTAL_CONFIG = {
   brandName: "Jayalakshmi Silks",
-  pageTitle: "Customer Experience & Feedback",
   whatsappNumber: "919745064646",
-  whatsappMessage: "Hello Jayalakshmi Silks Customer Care. I visited your Palarivattom showroom and would like to share feedback regarding my experience. Please assist me.",
-  // Verify this destination in the business Google profile before production.
+  whatsappMessage: "Hello Jayalakshmi Silks Customer Care. I visited your showroom and would like to share feedback regarding my experience. Please assist me.",
+  // Confirm this URL against the verified Google Business Profile before production.
   googleReviewUrl: "https://search.google.com/local/writereview?placeid=ChIJPQw44W8NCDsRAPEjEOutvs0",
   showrooms: {
-    palarivattom: {
-      name: "Palarivattom",
-      displayName: "Jayalakshmi Silks — Palarivattom",
-      locationLabel: "Palarivattom, Kochi",
-      responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours."
-    }
+    palarivattom: { name: "Palarivattom", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
+    calicut: { name: "Calicut", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
+    thrissur: { name: "Thrissur", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
+    mangalore: { name: "Mangalore", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
+    trivandrum: { name: "Trivandrum", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." },
+    "mg-road": { name: "MG Road Ernakulam", responsePromise: "Our customer care team aims to review your concern and get back to you within 24 hours." }
   }
 };
