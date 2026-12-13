@@ -34,7 +34,7 @@
         "Showroom: " + showroom.name,
         "My rating: " + rating + "/5 stars",
         "Please hear my feedback and help resolve my concern."
-      ].join("\\n");
+      ].join("\n");
       const supportUrl = "https://wa.me/" + config.whatsappNumber + "?text=" + encodeURIComponent(message);
       window.open(supportUrl, "_blank", "noopener,noreferrer");
       hint.textContent = "We’re sorry your experience fell short. Customer Care is opening on WhatsApp to assist you.";
