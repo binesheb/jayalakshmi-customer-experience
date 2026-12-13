@@ -170,13 +170,19 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
             f"SELECT status, COUNT(*) AS total FROM feedback WHERE created_at >= ?" + (" AND showroom = ?" if showroom else "") + " GROUP BY status",
             [since] + ([showroom] if showroom else []),
         ).fetchall()
-        total_feedback = conn.execute(
-            "SELECT COUNT(*) FROM feedback WHERE created_at >= ?" + (" AND showroom = ?" if showroom else ""),
-            [since] + ([showroom] if showroom else []),
-        ).fetchone()[0]
+        feedback_filter = "created_at >= ?" + (" AND showroom = ?" if showroom else "")
+        feedback_args = [since] + ([showroom] if showroom else [])
+        total_feedback = conn.execute("SELECT COUNT(*) FROM feedback WHERE " + feedback_filter, feedback_args).fetchone()[0]
+        sla = conn.execute(
+            "SELECT AVG((julianday(first_response_at)-julianday(created_at))*1440) AS avg_first_response_minutes, "
+            "AVG((julianday(resolved_at)-julianday(created_at))*1440) AS avg_resolution_minutes "
+            "FROM feedback WHERE " + feedback_filter, feedback_args
+        ).fetchone()
     return {"period_days": days, "showroom": showroom or "all", "events": [dict(x) for x in events],
             "ratings": [dict(x) for x in ratings], "cases_by_status": [dict(x) for x in cases],
-            "submitted_feedback": total_feedback}
+            "submitted_feedback": total_feedback,
+            "avg_first_response_minutes": round(sla["avg_first_response_minutes"], 1) if sla["avg_first_response_minutes"] is not None else None,
+            "avg_resolution_minutes": round(sla["avg_resolution_minutes"], 1) if sla["avg_resolution_minutes"] is not None else None}
 
 
 @app.get("/api/admin/cases")
@@ -197,13 +203,13 @@ def admin_cases(_: str = Depends(admin), case_status: Optional[str] = None, show
 def update_case(reference: str, payload: CaseUpdate, _: str = Depends(admin)):
     now = datetime.now(timezone.utc).isoformat()
     with db() as conn:
-        row = conn.execute("SELECT status, first_response_at FROM feedback WHERE reference = ?", (reference,)).fetchone()
+        row = conn.execute("SELECT status, first_response_at, resolved_at FROM feedback WHERE reference = ?", (reference,)).fetchone()
         if not row:
             raise HTTPException(404, "Case not found")
         first_response = row["first_response_at"]
         if payload.status in {"assigned", "in_progress", "resolved"} and not first_response:
             first_response = now
-        resolved_at = now if payload.status == "resolved" else None
+        resolved_at = now if payload.status == "resolved" else row["resolved_at"]
         conn.execute(
             "UPDATE feedback SET status=?, assigned_to=?, internal_note=?, first_response_at=?, resolved_at=? WHERE reference=?",
             (payload.status, payload.assigned_to.strip(), payload.internal_note.strip(), first_response, resolved_at, reference),
