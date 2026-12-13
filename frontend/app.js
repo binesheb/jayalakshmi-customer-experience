@@ -15,7 +15,12 @@
       if (response.ok) {
         const data = await response.json();
         const found = (data.showrooms || []).find(item => item.slug === slug);
+        const alias = (data.aliases || []).find(item => item.slug === slug);
         if (found) showroom = { name: found.name, responsePromise: found.response_promise };
+        else if (alias) {
+          showroom = { name: alias.name, responsePromise: alias.response_promise };
+          attribution.showroom = alias.canonical_slug;
+        }
       }
     } catch (e) { console.warn("Showroom directory unavailable; using local defaults.", e); }
     document.getElementById("showroom-label").textContent = showroom.name.toUpperCase() + " SHOWROOM";
