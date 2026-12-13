@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+REPO_URL="https://github.com/binesheb/jayalakshmi-customer-experience.git"
+INSTALL_DIR="${INSTALL_DIR:-/opt/jayalakshmi-customer-experience}"
+BRANCH="${INSTALL_BRANCH:-main}"
+
+if [[ "${EUID}" -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
+command -v git >/dev/null || { apt-get update && apt-get install -y git; }
+if ! command -v docker >/dev/null; then
+  apt-get update
+  apt-get install -y docker.io docker-compose-v2
+  systemctl enable --now docker
+fi
+docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin is required."; exit 1; }
+
+if [[ -d "$INSTALL_DIR/.git" ]]; then
+  git -C "$INSTALL_DIR" fetch origin
+  git -C "$INSTALL_DIR" checkout "$BRANCH"
+  git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
+else
+  mkdir -p "$(dirname "$INSTALL_DIR")"
+  git clone --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
+fi
+cd "$INSTALL_DIR"
+
+if [[ ! -f .env ]]; then
+  cp .env.example .env
+  PASSWORD="$(openssl rand -base64 36 | tr -d '\n' | tr '/+' '_-')"
+  sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$PASSWORD|" .env
+  chmod 600 .env
+  echo
+  echo "A unique admin password was generated and saved in $INSTALL_DIR/.env"
+  echo "ADMIN_USERNAME and ADMIN_PASSWORD are required to sign in."
+  echo "Retrieve the password securely on the server with: sudo grep '^ADMIN_PASSWORD=' $INSTALL_DIR/.env"
+  echo "Do not share the .env file or expose it publicly."
+fi
+
+docker compose up -d --build
+PORT="$(sed -n 's/^APP_PORT=//p' .env | tail -n1)"
+PORT="${PORT:-3004}"
+for attempt in $(seq 1 40); do
+  if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null; then
+    echo "Customer Experience is healthy on port $PORT."
+    echo "Dashboard: http://SERVER-IP:$PORT/"
+    echo "Palarivattom: http://SERVER-IP:$PORT/palarivattom"
+    exit 0
+  fi
+  sleep 3
+done
+docker compose ps
+docker compose logs --tail=100 customer-experience
+echo "Health check failed. Review logs above." >&2
+exit 1
