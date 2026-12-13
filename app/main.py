@@ -84,6 +84,24 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
         CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
         """)
+        # Seed existing showroom identities and the requested Kochi codes.
+        known = [
+            ("Palarivattom", "PVM", "pvm"),
+            ("Kochi", "COK", "cok"),
+            ("Calicut", "CAL", "calicut"),
+            ("Thrissur", "THR", "thrissur"),
+            ("Mangalore", "MNG", "mangalore"),
+            ("Trivandrum", "TVM", "trivandrum"),
+            ("MG Road Ernakulam", "MGR", "mg-road"),
+        ]
+        now = datetime.now(timezone.utc).isoformat()
+        for name, code, slug in known:
+            conn.execute(
+                "INSERT OR IGNORE INTO showrooms(name,code,slug,created_at) VALUES(?,?,?,?)",
+                (name, code, slug, now),
+            )
+        conn.execute("UPDATE events SET showroom='pvm' WHERE showroom='palarivattom'")
+        conn.execute("UPDATE feedback SET showroom='pvm' WHERE showroom='palarivattom'")
 
 
 @app.on_event("startup")
