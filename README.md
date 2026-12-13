@@ -42,9 +42,9 @@ sudo INSTALL_DIR="$PWD" bash install.sh
 The installer:
 1. Installs Docker Engine and the Compose plugin if missing.
 2. Clones or fast-forward updates the repository in `/opt/jayalakshmi-customer-experience` (override with `INSTALL_DIR`).
-3. Creates a protected `.env` file with a generated admin password on first install.
+3. Creates a protected `.env` file with the first-install admin credentials `admin` / `admin`.
 4. Builds and starts the service.
-5. Waits for the health endpoint and prints deployment URLs.
+5. Waits for the health endpoint and prints deployment URLs and first-install credentials.
 
 If cloning is done manually into the intended directory, run:
 
@@ -57,22 +57,18 @@ The default host port is 3004. The application listens inside the container on p
 ## Admin access
 
 - Dashboard: `http://SERVER-IP:3004/`
-- Username: `admin` (unless changed in `.env`)
-- Password: generated and stored in `/opt/jayalakshmi-customer-experience/.env` on first install.
+- First-install username: `admin`
+- First-install password: `admin`
 
-Retrieve it on the server with:
+The installer prints these credentials after a successful first install. They are stored in `/opt/jayalakshmi-customer-experience/.env` (or the configured `INSTALL_DIR`) with file mode 600. Existing `.env` files are preserved; rerunning the installer does not reset credentials.
 
-```bash
-sudo grep '^ADMIN_PASSWORD=' /opt/jayalakshmi-customer-experience/.env
-```
+**Security warning:** `admin` / `admin` is an intentionally simple bootstrap password. Change it immediately before exposing the service to users or the public internet. Do not expose the dashboard over plain public HTTP. Put it behind HTTPS and restrict administrative access at the reverse proxy/firewall. HTTP Basic credentials are only protected in transit by TLS.
 
 Change the password by editing `.env` and recreating the service:
 
 ```bash
 sudo docker compose up -d --force-recreate
 ```
-
-Do not expose the dashboard over plain public HTTP. Put it behind HTTPS and restrict administrative access at the reverse proxy/firewall. HTTP Basic credentials are only protected in transit by TLS.
 
 ## Update
 
@@ -96,7 +92,7 @@ Persistent database file is stored in the Docker volume `customer_experience_dat
 
 ## Configuration
 
-Copy `.env.example` to `.env` only if configuring manually. Set a long unique `ADMIN_PASSWORD`. Variables:
+Copy `.env.example` to `.env` only if configuring manually. Set a unique strong `ADMIN_PASSWORD` before production deployment. Variables:
 
 - `APP_PORT`: host port (default 3004)
 - `ADMIN_USERNAME`, `ADMIN_PASSWORD`: dashboard credentials
@@ -140,6 +136,7 @@ Customer name and phone are optional. Feedback message is required. Do not colle
 ## Production-readiness notes
 
 The app is a deployable first release, not yet a fully hardened enterprise service. Before broad public launch:
+- Change the default admin password.
 - Verify the Google review URL and the WhatsApp number.
 - Configure HTTPS reverse proxy and firewall rules.
 - Restrict dashboard access to the corporate network/VPN or add stronger identity controls.
