@@ -34,7 +34,7 @@ This repository is private. First make sure the server has authenticated GitHub 
 Then run from a server shell:
 
 ```bash
-git clone https://github.com/binesheb/jayalakshmi-customer-experience.git
+git clone git@github.com:binesheb/jayalakshmi-customer-experience.git
 cd jayalakshmi-customer-experience
 sudo INSTALL_DIR="$PWD" bash install.sh
 ```
