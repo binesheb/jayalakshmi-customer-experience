@@ -28,6 +28,15 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 
 Customer route: `/palarivattom` (and corresponding route for each slug). Dashboard: `/`.
 
+## Showroom administration
+
+Sign in to the admin dashboard at `https://cloud.jayalakshmi.in/`. Under **Showroom management**, enter a showroom name, a unique short code, and (optionally) its customer-care response promise. The code is normalised to uppercase and becomes the lowercase customer URL path. For example:
+
+- Palarivattom / `PVM` → `https://cloud.jayalakshmi.in/pvm`
+- Kochi / `COK` → `https://cloud.jayalakshmi.in/cok`
+
+The dashboard lists every showroom with its customer URL and a QR-code link. Showroom records are stored in the existing SQLite database volume, so application updates do not remove them. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
+
 ## Install on Ubuntu
 
 This repository is private. First make sure the server has authenticated GitHub access to `binesheb/jayalakshmi-customer-experience` (for example, deploy key or an approved Git credential helper). Do not put a personal access token in the clone URL, shell history, repository, or `.env`.
