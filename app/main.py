@@ -179,7 +179,7 @@ def list_public_showrooms():
     with db() as conn:
         rows = conn.execute("SELECT id,name,code,slug,business_id,response_promise FROM showrooms WHERE active=1 ORDER BY name").fetchall()
         aliases = conn.execute(
-            "SELECT a.old_slug AS slug,s.slug AS canonical_slug,s.name,s.response_promise "
+            "SELECT a.old_slug AS slug,s.slug AS canonical_slug,s.name,s.business_id,s.response_promise "
             "FROM showroom_aliases a JOIN showrooms s ON s.id=a.showroom_id WHERE s.active=1"
         ).fetchall()
     return {"showrooms": [dict(row) for row in rows], "aliases": [dict(row) for row in aliases]}
