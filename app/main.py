@@ -70,6 +70,15 @@ def init_db() -> None:
           resolved_at TEXT,
           internal_note TEXT NOT NULL DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS showrooms (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          code TEXT NOT NULL UNIQUE,
+          slug TEXT NOT NULL UNIQUE,
+          response_promise TEXT NOT NULL DEFAULT 'Our customer care team aims to review your concern and get back to you within 24 hours.',
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
         CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
         CREATE INDEX IF NOT EXISTS idx_events_showroom ON events(showroom);
         CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
@@ -99,6 +108,12 @@ class FeedbackIn(BaseModel):
     phone: str = Field(default="", max_length=30)
 
 
+class ShowroomCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    code: str = Field(min_length=2, max_length=12, pattern="^[A-Za-z0-9-]+$")
+    response_promise: str = Field(default="Our customer care team aims to review your concern and get back to you within 24 hours.", max_length=300)
+
+
 class CaseUpdate(BaseModel):
     status: str = Field(pattern="^(pending|assigned|in_progress|resolved)$")
     assigned_to: str = Field(default="", max_length=120)
@@ -111,6 +126,38 @@ def admin(credentials: HTTPBasicCredentials = Depends(security)) -> str:
     if not (valid_user and valid_pass):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin credentials", headers={"WWW-Authenticate": "Basic"})
     return credentials.username
+
+
+@app.get("/api/showrooms")
+def list_public_showrooms():
+    with db() as conn:
+        rows = conn.execute("SELECT name,code,slug,response_promise FROM showrooms WHERE active=1 ORDER BY name").fetchall()
+    return {"showrooms": [dict(row) for row in rows]}
+
+
+@app.post("/api/admin/showrooms", status_code=201)
+def create_showroom(payload: ShowroomCreate, _: str = Depends(admin)):
+    name = payload.name.strip()
+    code = payload.code.strip().upper()
+    slug = code.lower()
+    now = datetime.now(timezone.utc).isoformat()
+    with db() as conn:
+        try:
+            cur = conn.execute(
+                "INSERT INTO showrooms(name,code,slug,response_promise,created_at) VALUES(?,?,?,?,?)",
+                (name, code, slug, payload.response_promise.strip(), now),
+            )
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "That showroom code or URL already exists. Choose another short code.")
+    return {"created": True, "showroom": {"id": cur.lastrowid, "name": name, "code": code, "slug": slug,
+            "url": f"https://cloud.jayalakshmi.in/{slug}"}}
+
+
+@app.get("/api/admin/showrooms")
+def list_admin_showrooms(_: str = Depends(admin)):
+    with db() as conn:
+        rows = conn.execute("SELECT id,name,code,slug,response_promise,active,created_at FROM showrooms ORDER BY name").fetchall()
+    return {"showrooms": [dict(row) for row in rows]}
 
 
 @app.get("/api/health")
