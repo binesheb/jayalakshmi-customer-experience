@@ -71,14 +71,24 @@ Change the password by editing `.env` and recreating the service:
 sudo docker compose up -d --force-recreate
 ```
 
-## Update
+## Update safely
+
+The updater is designed for the server deployment at `/mnt/storage/appdata/jayalakshmi-customer-experience`. From the repository directory, run:
 
 ```bash
-cd /opt/jayalakshmi-customer-experience
-sudo git pull --ff-only
-sudo docker compose up -d --build
-sudo bash scripts/smoke-test.sh
+cd /mnt/storage/appdata/jayalakshmi-customer-experience
+sudo bash update.sh
 ```
+
+For an installation in a different directory, pass its actual path:
+
+```bash
+sudo INSTALL_DIR="$PWD" bash update.sh
+```
+
+The updater checks the Git branch and working tree, fetches the latest `main`, and only accepts a fast-forward update. It validates the Compose configuration, builds the application, restarts only the `customer-experience` service, and waits for `/api/health` to respond. It preserves `.env` and the Docker database volume. It does not run `docker compose down`, `docker compose down -v`, reset Git history, or delete application data. If local tracked changes exist or the update cannot be fast-forwarded, it stops and asks for manual review.
+
+If the health check fails, the script prints the service status and recent logs. Review those logs before attempting another update.
 
 ## Useful commands
 
