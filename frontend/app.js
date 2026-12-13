@@ -38,6 +38,14 @@
       const supportUrl = "https://wa.me/" + config.whatsappNumber + "?text=" + encodeURIComponent(message);
       window.open(supportUrl, "_blank", "noopener,noreferrer");
       hint.textContent = "We’re sorry your experience fell short. Customer Care is opening on WhatsApp to assist you.";
+    } else {
+      const reviewUrl = config.googleReviewUrl || "#";
+      if (reviewUrl !== "#") {
+        window.open(reviewUrl, "_blank", "noopener,noreferrer");
+        hint.textContent = "Thank you for your rating. Google Reviews is opening so you can share your experience.";
+      } else {
+        hint.textContent = "Thank you for your rating. Please use the Google review link below to share your experience.";
+      }
     }
   }));
   google.addEventListener("click", () => track("google_review_click", {rating}));
