@@ -1,65 +1,51 @@
 (function () {
   const config = window.PORTAL_CONFIG || {};
-  const params = new URLSearchParams(window.location.search);
-  const pathParts = window.location.pathname.split("/").filter(Boolean);
-  const showroomSlug = params.get("showroom") || pathParts[0] || "palarivattom";
-  const showroom = (config.showrooms || {})[showroomSlug] || (config.showrooms || {}).palarivattom;
-  const stars = Array.from(document.querySelectorAll(".star"));
+  const params = new URLSearchParams(location.search);
+  const slug = params.get("showroom") || location.pathname.split("/").filter(Boolean)[0] || "palarivattom";
+  const showroom = (config.showrooms || {})[slug] || config.showrooms.palarivattom;
+  const attribution = { showroom: slug, source: params.get("source") || "direct", campaign: params.get("campaign") || "", qr: params.get("qr") || "" };
+  let rating = null;
+  const stars = [...document.querySelectorAll(".star")];
   const hint = document.getElementById("rating-hint");
-  const googleLink = document.getElementById("google-review");
-  const whatsappLink = document.getElementById("whatsapp-support");
-  let selectedRating = 0;
+  const status = document.getElementById("form-status");
+  document.getElementById("showroom-label").textContent = showroom.name.toUpperCase() + " SHOWROOM";
+  document.getElementById("response-promise").textContent = showroom.responsePromise;
+  const google = document.getElementById("google-review");
+  const whatsapp = document.getElementById("whatsapp-support");
+  google.href = config.googleReviewUrl || "#";
+  whatsapp.href = "https://wa.me/" + config.whatsappNumber + "?text=" + encodeURIComponent(config.whatsappMessage || "Hello, I would like to share feedback.");
 
-  document.getElementById("showroom-label").textContent = (showroom.name + " SHOWROOM").toUpperCase();
-  document.getElementById("response-promise").textContent = showroom.responsePromise || "We value your feedback and will work to address your concerns.";
-  googleLink.href = config.googleReviewUrl || "#";
-  const waText = encodeURIComponent(config.whatsappMessage || "Hello, I would like to share feedback about my visit.");
-  whatsappLink.href = "https://wa.me/" + config.whatsappNumber + "?text=" + waText;
-
-  const attribution = {
-    showroom: showroomSlug,
-    source: params.get("source") || "direct",
-    campaign: params.get("campaign") || "",
-    qr: params.get("qr") || ""
-  };
-
-  function track(eventName, extra) {
-    const event = Object.assign({
-      event: eventName,
-      occurredAt: new Date().toISOString(),
-      page: window.location.pathname,
-      attribution: attribution
-    }, extra || {});
-    // Prototype mode: retain events locally until the analytics API is deployed.
+  async function track(event, extra = {}) {
     try {
-      const key = "jspl_customer_experience_events";
-      const events = JSON.parse(localStorage.getItem(key) || "[]");
-      events.push(event);
-      localStorage.setItem(key, JSON.stringify(events.slice(-500)));
-    } catch (_) { /* Storage may be unavailable; page interactions still work. */ }
-    window.dispatchEvent(new CustomEvent("customer-portal-event", { detail: event }));
+      await fetch("/api/events", { method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({event, ...attribution, ...extra}) });
+    } catch (e) { console.warn("Analytics event could not be recorded", e); }
   }
-
   track("page_view");
+  stars.forEach(button => button.addEventListener("click", () => {
+    rating = Number(button.dataset.rating);
+    stars.forEach(star => { const active = Number(star.dataset.rating) <= rating; star.classList.toggle("is-selected", active); star.setAttribute("aria-pressed", String(Number(star.dataset.rating) === rating)); });
+    hint.textContent = ["","Poor","Could be better","Good","Very good","Excellent"][rating] + " — thank you for sharing.";
+    track("rating_selected", {rating});
+  }));
+  google.addEventListener("click", () => track("google_review_click", {rating}));
+  whatsapp.addEventListener("click", () => track("whatsapp_support_click", {rating}));
 
-  stars.forEach(function (button) {
-    button.addEventListener("click", function () {
-      selectedRating = Number(button.dataset.rating);
-      stars.forEach(function (star) {
-        const active = Number(star.dataset.rating) <= selectedRating;
-        star.classList.toggle("is-selected", active);
-        star.setAttribute("aria-pressed", String(Number(star.dataset.rating) === selectedRating));
-      });
-      const labels = ["", "Poor", "Could be better", "Good", "Very good", "Excellent"];
-      hint.textContent = labels[selectedRating] + " — thank you for sharing.";
-      track("rating_selected", { rating: selectedRating });
-    });
-  });
-
-  googleLink.addEventListener("click", function () {
-    track("google_review_click", { ratingAtClick: selectedRating || null });
-  });
-  whatsappLink.addEventListener("click", function () {
-    track("whatsapp_support_click", { ratingAtClick: selectedRating || null });
+  document.getElementById("feedback-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const message = document.getElementById("feedback-message").value.trim();
+    if (message.length < 5) return;
+    status.textContent = "Submitting…";
+    const body = {showroom:slug, rating:rating || 3, message,
+      customer_name:document.getElementById("customer-name").value.trim(),
+      phone:document.getElementById("customer-phone").value.trim()};
+    try {
+      const response = await fetch("/api/feedback", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Submission failed");
+      status.textContent = "Thank you. Your reference number is " + data.reference + ".";
+      event.target.reset();
+      track("feedback_submitted", {rating:body.rating});
+    } catch (error) { status.textContent = "We could not submit your feedback. Please try again or contact us on WhatsApp."; }
   });
 })();
