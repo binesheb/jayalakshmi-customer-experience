@@ -30,10 +30,10 @@ Customer route: `/palarivattom` (and corresponding route for each slug). Dashboa
 
 ## Showroom administration
 
-Sign in to the admin dashboard at `https://cloud.jayalakshmi.in/`. Under **Showroom management**, enter a showroom name, a unique short code, and (optionally) its customer-care response promise. The code is normalised to uppercase and becomes the lowercase customer URL path. For example:
+Sign in to the admin dashboard at `http://cloud.jayalakshmi.in/`. Under **Showroom management**, enter a showroom name, a unique short code, and (optionally) its customer-care response promise. The code is normalised to uppercase and becomes the lowercase customer URL path. For example:
 
-- Palarivattom / `PVM` → `https://cloud.jayalakshmi.in/pvm`
-- Kochi / `COK` → `https://cloud.jayalakshmi.in/cok`
+- Palarivattom / `PVM` → `http://cloud.jayalakshmi.in/pvm`
+- Kochi / `COK` → `http://cloud.jayalakshmi.in/cok`
 
 The dashboard lists every showroom with its customer URL and a QR-code link. Showroom records are stored in the existing SQLite database volume, so application updates do not remove them. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
 
