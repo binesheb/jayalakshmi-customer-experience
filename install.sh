@@ -66,6 +66,7 @@ set_env_value() {
   cat "$tmp" > .env; rm -f "$tmp"
 }
 set_env_value APP_PORT "$APP_PORT_INPUT"
+set_env_value PUBLIC_BASE_URL "${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}"
 set_env_value ADMIN_USERNAME "$ADMIN_USERNAME_INPUT"
 set_env_value ADMIN_PASSWORD "$ADMIN_PASSWORD_INPUT"
 set_env_value APP_TIMEZONE "${APP_TIMEZONE:-Asia/Kolkata}"
@@ -77,8 +78,9 @@ PORT="$APP_PORT_INPUT"
 for attempt in $(seq 1 40); do
   if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null; then
     echo "Customer Experience is healthy on port $PORT."
-    echo "Dashboard: http://SERVER-IP:$PORT/"
-    echo "Palarivattom: http://SERVER-IP:$PORT/palarivattom"
+    echo "Admin dashboard: https://feedback.jayalakshmi.in/"
+    echo "Department case management: https://feedback.jayalakshmi.in/casemgmt"
+    echo "Customer feedback portal: https://feedback.jayalakshmi.in/pvm"
     if [[ "$FIRST_INSTALL" == "true" ]]; then
       echo
       echo "============================================================"
@@ -86,7 +88,7 @@ for attempt in $(seq 1 40); do
       echo "============================================================"
       echo "Username: $(sed -n 's/^ADMIN_USERNAME=//p' .env | tail -n1)"
       echo "Password: admin"
-      echo "Login URL: http://SERVER-IP:$PORT/"
+      echo "Login URL: https://feedback.jayalakshmi.in/"
       echo "IMPORTANT: Change this default password immediately after signing in."
       echo "Credentials are stored in $INSTALL_DIR/.env (mode 600)."
       echo "============================================================"
