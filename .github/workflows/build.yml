@@ -11,24 +11,24 @@ jobs:
   docker-build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Validate compose configuration
         run: |
           cp .env.example .env
-          docker compose config --quiet
+          ADMIN_PASSWORD=test-password-for-ci-2026-for-ci-2026 docker compose config --quiet
       - name: Install Python dependencies
         run: python -m pip install -r requirements.txt
       - name: Run API smoke tests
         run: |
           python -m py_compile app/main.py
-          ADMIN_PASSWORD=test-password DATABASE_PATH=/tmp/customer-experience-ci.db python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 >/tmp/customer-experience.log 2>&1 &
+          ADMIN_PASSWORD=test-password-for-ci-2026 DATABASE_PATH=/tmp/customer-experience-ci.db python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 >/tmp/customer-experience.log 2>&1 &
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/api/health >/dev/null; then break; fi
             sleep 2
           done
           if ! curl -fsS http://127.0.0.1:8000/api/health >/dev/null; then cat /tmp/customer-experience.log; exit 1; fi
-          BASE_URL=http://127.0.0.1:8000 ADMIN_USERNAME=admin ADMIN_PASSWORD=test-password bash scripts/smoke-test.sh
-          curl -fsS -u admin:test-password "http://127.0.0.1:8000/api/admin/summary?days=7" | python -c 'import json,sys; d=json.load(sys.stdin); required={"submitted_feedback","daily_activity","showroom_performance","live_operations","case_aging"}; missing=required-set(d); assert not missing, f"Missing dashboard fields: {sorted(missing)}"; assert isinstance(d["submitted_feedback"],int); print("PASS dashboard analytics payload")'
-          curl -fsS -u admin:test-password "http://127.0.0.1:8000/api/admin/summary?days=7" | python -c 'import json,sys; d=json.load(sys.stdin); required={"daily_activity","showroom_performance","live_operations","case_aging"}; missing=required-set(d); assert not missing, f"Missing dashboard fields: {sorted(missing)}"; print("PASS dashboard analytics payload")'
+          BASE_URL=http://127.0.0.1:8000 ADMIN_USERNAME=admin ADMIN_PASSWORD=test-password-for-ci-2026 bash scripts/smoke-test.sh
+          curl -fsS -u admin:test-password-for-ci-2026 "http://127.0.0.1:8000/api/admin/summary?days=7" | python -c 'import json,sys; d=json.load(sys.stdin); required={"submitted_feedback","daily_activity","showroom_performance","live_operations","case_aging"}; missing=required-set(d); assert not missing, f"Missing dashboard fields: {sorted(missing)}"; assert isinstance(d["submitted_feedback"],int); print("PASS dashboard analytics payload")'
+          curl -fsS -u admin:test-password-for-ci-2026 "http://127.0.0.1:8000/api/admin/summary?days=7" | python -c 'import json,sys; d=json.load(sys.stdin); required={"daily_activity","showroom_performance","live_operations","case_aging"}; missing=required-set(d); assert not missing, f"Missing dashboard fields: {sorted(missing)}"; print("PASS dashboard analytics payload")'
       - name: Build application image
         run: docker build -t jayalakshmi-customer-experience:test .
