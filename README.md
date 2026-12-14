@@ -51,7 +51,7 @@ sudo INSTALL_DIR="$PWD" bash install.sh
 
 The installer:
 1. Installs Docker Engine and the Compose plugin if missing.
-2. Clones or fast-forward updates the repository in `/opt/jayalakshmi-customer-experience` (override with `INSTALL_DIR`).
+2. Uses the directory containing `install.sh` when it is already a Git checkout; otherwise defaults to `/mnt/storage/appdata/jayalakshmi-customer-experience`. Override with `INSTALL_DIR` when needed.
 3. Creates a protected `.env` file with a unique randomly generated admin password and preserves any existing valid credentials.
 4. Builds and starts the service.
 5. Waits for the health endpoint and prints deployment URLs and first-install credentials.
@@ -70,7 +70,7 @@ The default host port is 3004. The application listens inside the container on p
 - First-install username: `admin`
 - First-install password: generated during installation and printed after a successful health check
 
-The installer prints the generated credentials after a successful first install. They are stored in `.env` with file mode 600. Existing valid credentials are preserved. If `.env` is missing from an existing checkout, run the installer against that exact directory: `sudo INSTALL_DIR="$PWD" bash install.sh`.
+The installer prints the generated credentials after a successful first install. They are stored in `.env` with file mode 600. Existing valid credentials are preserved. If `.env` is missing from an existing checkout, run the installer from that checkout. It will initialise `.env` only when absent, generate a unique admin password, and preserve the existing Docker volume. Do not run `docker compose down -v` as part of recovery or updating.
 
 **Security warning:** The installer generates a strong random bootstrap password. Store it securely and restrict dashboard access. Do not expose the dashboard over plain public HTTP. Do not expose the dashboard over plain public HTTP. Put it behind HTTPS and restrict administrative access at the reverse proxy/firewall. HTTP Basic credentials are only protected in transit by TLS.
 
@@ -82,7 +82,7 @@ sudo docker compose up -d --force-recreate
 
 ## Update safely
 
-The updater is designed for the server deployment at `/mnt/storage/appdata/jayalakshmi-customer-experience`. From the repository directory, run:
+The installer and updater both use the directory containing their script when it is a Git checkout. From the repository directory, run:
 
 ```bash
 cd /mnt/storage/appdata/jayalakshmi-customer-experience
