@@ -517,20 +517,29 @@ def submit_feedback(payload: FeedbackIn):
     reference = "JS-" + uuid.uuid4().hex[:10].upper()
     created_at = datetime.now(timezone.utc).isoformat()
     with db() as conn:
+        showroom_row = conn.execute(
+            "SELECT id,name,slug FROM showrooms WHERE slug=? AND active=1 "
+            "UNION ALL SELECT s.id,s.name,s.slug FROM showroom_aliases a "
+            "JOIN showrooms s ON s.id=a.showroom_id WHERE a.old_slug=? AND s.active=1 LIMIT 1",
+            (payload.showroom, payload.showroom),
+        ).fetchone()
+        if not showroom_row:
+            raise HTTPException(422, "Please submit feedback from a valid showroom page.")
+        canonical_showroom = showroom_row["slug"]
+        showroom_name = showroom_row["name"]
         conn.execute(
             "INSERT INTO feedback(reference,showroom,rating,message,customer_name,phone,created_at) VALUES(?,?,?,?,?,?,?)",
-            (reference, payload.showroom, payload.rating, payload.message.strip(), payload.customer_name.strip(), payload.phone.strip(), created_at),
+            (reference, canonical_showroom, payload.rating, payload.message.strip(), payload.customer_name.strip(), payload.phone.strip(), created_at),
         )
         conn.execute(
             "INSERT INTO events(event_id,event_name,showroom,source,campaign,qr,rating,created_at) VALUES(?,?,?,?,?,?,?,?)",
-            (str(uuid.uuid4()), "feedback_submitted", payload.showroom, "portal", "", "", payload.rating, created_at),
+            (str(uuid.uuid4()), "feedback_submitted", canonical_showroom, "portal", "", "", payload.rating, created_at),
         )
-        sr = conn.execute("SELECT name FROM showrooms WHERE slug=?", (payload.showroom,)).fetchone()
-        sr_name = sr["name"] if sr else payload.showroom
-        _notify(conn, "feedback_submitted", "New customer feedback", f"{sr_name} · {payload.rating}/5 rating", reference, payload.showroom, created_at)
+        _notify(conn, "feedback_submitted", "New customer feedback", f"{showroom_name} · {payload.rating}/5 rating", reference, canonical_showroom, created_at)
         if payload.rating <= 3:
-            _notify(conn, "low_rating", "Critical: low customer rating", f"{sr_name} · {payload.rating}/5 rating · {reference}", reference, payload.showroom, created_at)
-    return {"accepted": True, "reference": reference, "message": "Thank you. Your feedback has been recorded."}
+            _notify(conn, "low_rating", "Critical: low customer rating", f"{showroom_name} · {payload.rating}/5 rating · {reference}", reference, canonical_showroom, created_at)
+    return {"accepted": True, "reference": reference, "showroom": canonical_showroom, "showroom_name": showroom_name,
+            "message": "Thank you. Your feedback has been recorded."}
 
 
 @app.get("/api/admin/summary")
@@ -622,7 +631,8 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
 
 @app.get("/api/admin/cases")
 def admin_cases(_: str = Depends(admin), case_status: Optional[str] = None, showroom: Optional[str] = None, limit: int = Query(100, ge=1, le=500)):
-    sql = "SELECT * FROM feedback WHERE 1=1"
+    sql = "SELECT f.*, COALESCE(s.name,f.showroom) AS showroom_name FROM feedback f "
+    "LEFT JOIN showrooms s ON s.slug=f.showroom WHERE 1=1"
     args: list = []
     if case_status:
         sql += " AND status = ?"; args.append(case_status)
