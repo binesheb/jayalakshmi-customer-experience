@@ -1,219 +1,266 @@
 # Jayalakshmi Silks — Customer Experience Portal
 
-A self-hosted, multi-showroom customer feedback portal with persistent feedback records, event analytics and a protected case-management dashboard.
+A self-hosted, multi-showroom customer feedback portal with persistent feedback records, event analytics, a system-administrator dashboard and a role-scoped department case portal.
 
-## Included
+## Production status and important links
 
-- Mobile-friendly customer page for all six showroom slugs.
-- 1–5 star rating capture.
-- Ratings below 4 stars (1–3) immediately open WhatsApp Customer Care with the showroom and selected rating pre-filled. Ratings of 4–5 remain eligible to continue to the Google review link.
-- WhatsApp support remains available to every visitor through the Contact Customer Care link.
-- Customer feedback submission with optional name and mandatory contact phone number.
+- Production URL: https://feedback.jayalakshmi.in
+- System administrator dashboard: https://feedback.jayalakshmi.in/
+- Department case portal: https://feedback.jayalakshmi.in/userlogin
+- Customer portal: `/{showroom-slug}` (for example `/pvm`)
+- Production host: `jsplserver` (Ubuntu 26.04.1 LTS)
+- Repository deployment path: `/mnt/storage/appdata/jayalakshmi-customer-experience`
+- Docker Compose service: `customer-experience`
+- Container name: `jayalakshmi-customer-experience`
+- Host upstream port: `3004`; container port: `8000`
+- Health endpoint: `/api/health`
+- Persistent database: SQLite at `/data/customer-experience.db` inside the container, on the Compose-managed `customer_experience_data` volume.
+
+**Production rule:** never run `docker compose down -v`, `reset-data.sh`, or manually remove the database volume as part of an update or troubleshooting. These actions destroy customer feedback and operational records.
+
+## Documentation
+
+- [Installation and deployment guide](docs/INSTALLATION.md)
+- [Troubleshooting and recovery guide](docs/TROUBLESHOOTING.md)
+
+The guides cover fresh Ubuntu installation, first login, production deployment, safe updates, backups, health checks, common failures, and recovery without deleting customer data.
+
+## Features
+
+- Customer feedback pages for configured showrooms, designed for mobile use.
+- 1–5 star rating capture and customer feedback submission.
+- 1–3 star ratings route customers to WhatsApp Customer Care; 4–5 star ratings leave the Google review option available.
+- WhatsApp Customer Care remains accessible to every visitor.
+- Customer feedback records with reference numbers, optional name, contact phone and message.
 - SQLite persistence on a Docker named volume.
-- System admin dashboard protected by HTTP Basic authentication.
-- Initial system administrator login: username `admin`, password `admin`. Change it immediately after first login using the **Administrator account** panel in the dashboard.
-- Separate department case portal at `/userlogin` with individual accounts and role-based case access.
+- System administrator dashboard protected by HTTP Basic authentication.
+- Separate department case portal at `/userlogin`, with individual accounts and role-based case access.
 - Case workflow: pending → assigned → in progress → resolved.
 - Showroom, campaign and QR attribution in event records.
-- Health endpoint and repeatable Ubuntu/Docker installer.
+- Showroom management, branding uploads, notifications and operational analytics.
+- Health endpoint and repeatable Ubuntu/Docker installation and update scripts.
 
-## Showroom routes
+## Showrooms and customer URLs
 
-| Slug | Showroom |
-|---|---|
-| `palarivattom` | Palarivattom |
-| `calicut` | Calicut |
-| `thrissur` | Thrissur |
-| `mangalore` | Mangalore |
-| `trivandrum` | Trivandrum |
+The application seeds these six showroom identities into a new database:
 
-Customer route: `/palarivattom` (and corresponding route for each slug). Dashboard: `/`.
+| Code | Showroom | Customer URL |
+|---|---|---|
+| PVM | Palarivattom | `/pvm` |
+| COK | Jayalakshmi Silks MG Road Kochi | `/cok` |
+| CALICUT | Calicut | `/calicut` |
+| THRISSUR | Thrissur | `/thrissur` |
+| MANGALORE | Mangalore | `/mangalore` |
+| TRIVANDRUM | Trivandrum | `/trivandrum` |
 
-## Showroom administration
+The legacy `/palarivattom` route remains compatible with the PVM identity. Administrators can add and manage showroom names, codes, active status and response promises in the dashboard under **Showroom management**. A showroom code is normalised into a lowercase URL slug. Only active, configured showroom records are served; unknown slugs return 404.
 
-Sign in to the admin dashboard at `https://feedback.jayalakshmi.in/`. Under **Showroom management**, enter a showroom name, a unique short code, and (optionally) its customer-care response promise. The code is normalised to uppercase and becomes the lowercase customer URL path. For example:
+Showroom records, aliases, feedback and analytics are stored in SQLite. Normal application updates preserve these records. The startup migration keeps the legacy Palarivattom identity compatible and removes the mistakenly seeded `MG-ROAD` / `mg-road` Ernakulam directory entry while retaining historical feedback and analytics rows.
 
-- Palarivattom / `PVM` → `https://feedback.jayalakshmi.in/pvm`
-- Kochi / `COK` → `https://feedback.jayalakshmi.in/cok`
+## Installation and first login
 
-The dashboard lists configured showrooms with their customer URL and QR-code link. The production public base URL is configured by `PUBLIC_BASE_URL` (default `https://feedback.jayalakshmi.in`). The administrator dashboard is at `/`, department case management is at `/userlogin`, and each customer-facing showroom page is at `/{showroom-slug}`. Only real, active showroom records are published; unknown showroom paths return 404. The mistakenly added `MG-ROAD` / `mg-road` Ernakulam entry is removed automatically on startup. Historical feedback and analytics rows are retained. Showroom records are stored in the existing SQLite database volume, so application updates do not remove valid records. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
-
-## Install on Ubuntu
-
-The first installation starts with system administrator credentials `admin` / `admin`. Credentials are seeded into SQLite only when the database is first created. After first login, change them in the **Administrator account** panel; the password is stored as a PBKDF2 hash.
-
-Run from the repository directory:
+For a fresh Ubuntu server, follow [docs/INSTALLATION.md](docs/INSTALLATION.md). The short version is:
 
 ```bash
-cd /mnt/storage/appdata/jayalakshmi-customer-experience
+sudo apt-get update
+sudo apt-get install -y git
+git clone https://github.com/binesheb/jayalakshmi-customer-experience.git
+cd jayalakshmi-customer-experience
 sudo bash install.sh
 ```
 
-The installer installs Docker if required, prompts for the host port, writes the port and initial administrator defaults to a protected `.env` file, builds the service, and waits for the health endpoint.
+The installer prompts for the host port, installs Docker and the Compose plugin if needed, writes a protected `.env`, builds the container and waits for `/api/health`.
 
-**Important:** Re-running the installer does not reset credentials already stored in an existing database. Changing `.env` cannot override the administrator account in SQLite. Use the explicit reset procedure below only when you intend to erase all customer and operational data.
+### Initial administrator credentials
 
-## First login and changing the administrator password
+On a genuinely new database only, the initial account is seeded from `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env`; the installer currently sets `admin` / `admin`. Change the password immediately after the first login using **Administrator account** in the dashboard. The password is stored as a PBKDF2 hash in SQLite.
 
-- Dashboard: `http://SERVER-IP:YOUR-CHOSEN-PORT/`
-- Initial username: `admin`
-- Initial password: `admin`
-- Sign in, then use **Administrator account** to set a new username and password of at least 12 characters.
-- Sign out and verify that the new credentials work.
-- Do not expose the default credentials over a public, unencrypted connection.
+**Existing installations:** credentials are stored in the database and are not reset by editing `.env`, rebuilding the image or rerunning the installer. The production account has already been configured independently; do not assume the fresh-install credentials apply to an existing deployment. Use the dashboard's account controls or the documented recovery procedure if credentials need to be changed.
 
-## Full data reset (DESTRUCTIVE)
+## Production deployment on jsplserver
 
-Only use this when intentionally starting over and permanently deleting all feedback, analytics, showroom configuration, administrator credentials, departments and staff accounts.
+The production service runs in Docker Compose on `jsplserver`.
+
+- Public URL: `https://feedback.jayalakshmi.in`
+- TLS/reverse proxy: Mailcow Nginx on host ports 80/443
+- Mailcow virtual host: `/opt/mailcow-dockerized/data/conf/nginx/feedback.conf`
+- Reverse-proxy upstream: `http://172.22.1.1:3004`
+- Docker mapping: host port 3004 to container port 8000
+- Public base URL: `PUBLIC_BASE_URL=https://feedback.jayalakshmi.in`
+- Database path in container: `/data/customer-experience.db`
+
+Mailcow Nginx owns host ports 80 and 443. **Do not install a second reverse proxy on those ports, change Mailcow's port bindings, overwrite certificate/key files, or remove the feedback hostname from Mailcow's `ADDITIONAL_SAN` configuration.** The feedback hostname uses the existing Mailcow HTTP-01 ACME certificate flow; it is an individual hostname certificate, not a wildcard certificate.
+
+Keep port 3004 private to the host/network where possible. Public users should access the application through HTTPS without specifying a port.
+
+## Safe application updates
+
+From the production checkout:
 
 ```bash
+sudo su
 cd /mnt/storage/appdata/jayalakshmi-customer-experience
-sudo bash reset-data.sh
+git status --short
+bash update.sh
 ```
 
-The script requires the exact confirmation phrase `RESET-ALL-CUSTOMER-DATA`. It deletes only volumes declared by this Compose project, recreates the application, waits for health, and verifies that `admin/admin` is accepted by the administrator API. It retains the Git repository and `.env` port configuration. The reset is irreversible; export anything that must be retained first.
-
-## Update safely
-
-The installer and updater both use the directory containing their script when it is a Git checkout. From the repository directory, run:
+The working tree must be clean before the updater runs. If `git status --short` lists changes, stop and inspect them before proceeding. Do not blindly discard changes. If a change is confirmed to be an unwanted local edit and the canonical correction is already committed to GitHub, restore only the named file, then recheck status. For example, when intentionally discarding both staged and unstaged edits to `app/main.py`:
 
 ```bash
-cd /mnt/storage/appdata/jayalakshmi-customer-experience
-sudo bash update.sh
+git restore --source=HEAD --staged --worktree -- app/main.py
+git status --short
 ```
 
-For an installation in a different directory, pass its actual path:
+The updater:
+1. Verifies it is running as root in the expected Git checkout and on `main`.
+2. Requires `.env`, Docker Compose and a clean working tree.
+3. Fetches `origin/main` and permits only a fast-forward update.
+4. Validates the Compose configuration.
+5. Builds the `customer-experience` image.
+6. Recreates only the `customer-experience` service.
+7. Waits for the local health endpoint.
+8. Reports the deployed commit and Compose status.
+
+It preserves `.env` and the Docker database volume. It does not run `docker compose down`, `docker compose down -v`, force-reset Git history, or delete application data. If the working tree is dirty or the remote cannot be fast-forwarded, it stops before changing files or containers.
+
+## Health checks and routine operations
+
+Run these from the repository directory:
 
 ```bash
-sudo INSTALL_DIR="$PWD" bash update.sh
+# Container state
+docker compose ps
+
+# Health check through the local host port
+curl -fsS http://127.0.0.1:3004/api/health
+
+# Health check through the public HTTPS endpoint
+curl -fsS https://feedback.jayalakshmi.in/api/health
+
+# Recent application logs
+docker compose logs --tail=120 customer-experience
+
+# Follow application logs
+docker compose logs -f --tail=100 customer-experience
+
+# Authenticated cases API (prompts for password; do not put password in shell history)
+curl -sS -u jsplitadmin \
+  -w '\nHTTP_STATUS:%{http_code}\n' \
+  'https://feedback.jayalakshmi.in/api/admin/cases'
 ```
 
-The updater checks the Git branch and working tree, fetches the latest `main`, and only accepts a fast-forward update. It validates the Compose configuration, builds the application, restarts only the `customer-experience` service, and waits for `/api/health` to respond. It preserves `.env` and the Docker database volume. It does not run `docker compose down`, `docker compose down -v`, reset Git history, or delete application data. If local tracked changes exist or the update cannot be fast-forwarded, it stops and asks for manual review.
+The final authenticated example uses the current production administrator username as an example. Substitute the actual authorised username if it changes. Enter the password only at curl's prompt; never paste credentials into tickets, chat or command history.
 
-If the health check fails, the script prints the service status and recent logs. Review those logs before attempting another update.
+Expected results:
+- `/api/health`: JSON indicating healthy status and HTTP 200.
+- Authenticated `/api/admin/cases`: HTTP 200 and a JSON `cases` array.
+- `docker compose ps`: the application service should be running and healthy.
 
-## Useful commands
+## Database persistence and backups
 
-```bash
-sudo docker compose ps
-sudo docker compose logs -f --tail=100
-sudo docker compose down                 # keeps named database volume
-sudo docker compose down -v              # DESTRUCTIVE: deletes database volume
-```
+The SQLite database and branding assets live under `/data` in the persistent Compose volume. Container image rebuilds and normal `docker compose up -d` updates do not remove that volume.
 
-Persistent database file is stored in the Docker volume `customer_experience_data`. Back it up before upgrades or migrations. Never use `down -v` unless intentionally deleting all stored feedback and analytics.
+Before application upgrades, schema migrations or host maintenance:
+1. Identify the actual Compose volume with `docker volume ls` and `docker compose config`; Compose may prefix the declared volume name with the project name.
+2. Take a consistent SQLite backup using SQLite's online backup API or stop the application cleanly before copying the database and its WAL state.
+3. Copy the backup off the server and restrict access because feedback records contain customer contact information.
+4. Periodically perform a restore test in a separate test environment.
+
+Do not assume that a plain copy of the live `customer-experience.db` file is a complete backup while SQLite is actively writing in WAL mode. See the installation guide for a safe backup example.
+
+## Destructive reset — avoid in production
+
+`reset-data.sh` is a destructive development/administrative utility. It executes `docker compose down -v`, deletes the Compose-managed application volume and permanently removes customer feedback, case history, analytics, showroom configuration, administrator credentials and department accounts. It reseeds the initial `admin` / `admin` account.
+
+**Do not use `reset-data.sh` to fix login, dashboard, database, deployment or API errors.** Use the non-destructive steps in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Configuration
 
-Copy `.env.example` to `.env` only if configuring manually. Set a unique strong `ADMIN_PASSWORD` before production deployment. Variables:
+The `.env.example` file documents the supported deployment variables:
 
-- `APP_PORT`: host port selected during installation (required)
-- `ADMIN_USERNAME`, `ADMIN_PASSWORD`: credentials entered during installation (required)
-- `APP_TIMEZONE`: reserved for reporting display; timestamps are stored in UTC
+| Variable | Purpose |
+|---|---|
+| `APP_PORT` | Host port mapped to container port 8000; required by Compose |
+| `PUBLIC_BASE_URL` | Canonical public URL used in generated customer links |
+| `ADMIN_USERNAME` | Initial system administrator username for an empty database |
+| `ADMIN_PASSWORD` | Initial system administrator password for an empty database |
+| `APP_TIMEZONE` | Reporting/display timezone setting; timestamps are stored in UTC |
 
-Business-facing settings are in `frontend/config.js`. Verify the Google review URL against the official Palarivattom Business Profile before launch. WhatsApp customer-care number is configured as `919745064646`.
+Protect `.env` with mode `600`. Do not commit it or share its contents. Changing administrator values in `.env` does not overwrite credentials already stored in SQLite.
 
+Business-facing WhatsApp and Google review destinations are configured in `frontend/config.js`. Verify each Google Business Profile destination and the Customer Care WhatsApp number before public launch.
 
-## Company branding and administrator notifications
+## Company branding and notifications
 
-Sign in to the admin dashboard and open **Settings**. Upload the company logo (PNG, JPG or WebP) and favicon (PNG or ICO); each file must be 5 MB or smaller. The logo is applied to the admin dashboard, customer portal and department case-management header. The favicon is applied across those pages. Uploading a replacement replaces the previous asset of that type.
+The system administrator can upload the company logo and favicon from **Settings**. Supported logo formats are PNG, JPG and WebP; favicon formats are PNG or ICO. Each upload is limited to 5 MB. Branding files are stored in `/data/branding` on the persistent volume and survive ordinary container rebuilds.
 
-Brand assets are stored under the application's persistent data directory at `/data/branding` (the Docker volume's `branding` subdirectory), not in the container image or repository. They therefore survive normal image rebuilds and container replacement while the named volume is retained. The public branding configuration is available at `/api/branding`; uploads require administrator authentication.
-
-Toast alerts are controlled from **Settings → Notification settings**. Alerts are generated for customer page views, star-rating selections, Google review clicks, WhatsApp support clicks, feedback submissions, low ratings (1–3 stars), case assignment, case status changes, case resolution, employee case responses, cases unassigned for 15 minutes, and cases still open after 24 hours. The dashboard checks for new notifications every 5 seconds while the admin session is open. The 15-minute and 24-hour escalation checks run when the admin notification feed is polled; they are not independent background jobs. Use **Send test notification** to verify the notification pipeline. The notification bell retains history when toast alerts are disabled.
+Toast alerts and notification history are controlled in **Settings → Notification settings**. Events include customer page views, rating selections, Google review clicks, WhatsApp support clicks, feedback submissions, low ratings, case assignment, case status changes, case resolution, department responses and escalation conditions. The dashboard polls for notifications while the administrator session is open. The 15-minute unassigned and 24-hour open-case escalation checks run when the notification feed is polled; they are not independent background jobs. Use **Send test notification** to verify the notification pipeline.
 
 ## Department case management
 
-Open `/userlogin` for the separate department login and case workspace. It uses separate department accounts; the existing system-admin dashboard login remains unchanged.
+Open `/userlogin` for the separate department login and case workspace. Department accounts are separate from the system administrator account.
 
 Roles:
 - **Department Admin:** can view all cases in their department, assign cases to active users in that department, update status and internal notes.
 - **Department User:** can view and update only cases assigned to their own username.
-- **System Admin:** uses the existing dashboard's HTTP Basic account and the protected `/api/admin/casemgmt/*` endpoints to create departments and department accounts.
+- **System Admin:** uses the main dashboard and protected `/api/admin/casemgmt/*` endpoints to create departments and department accounts.
 
-The first startup creates a **Customer Care** department and places existing unassigned feedback cases into it. No default department login or shared password is created. The system admin must provision named accounts.
+The first startup creates a **Customer Care** department and assigns existing unassigned feedback cases to it. No shared department login is created. A System Admin must create departments and named staff accounts in **Department access management**. Department-user passwords must be at least 12 characters. There is no public registration or self-signup. Case portal sessions expire after eight hours; account changes and password resets revoke existing sessions.
 
-All departments and staff accounts must be created by a signed-in System Admin in the main dashboard under **Department access management**. There is no public registration, self-signup, or department-user account creation page. The admin creates the department first, then creates each staff account, selects its department and assigns either **Department Admin** or **Department User**. Initial passwords must be at least 12 characters and should be shared securely with the staff member.
-
-Case updates are scoped and checked on the server, not just hidden in the interface. Existing system-admin APIs remain separate and are not replaced by department credentials.
-
-## API
+## API overview
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
 | GET | `/api/health` | Public | Health check |
 | POST | `/api/events` | Public | Record supported analytics event |
-| POST | `/api/feedback` | Public | Submit a customer feedback case |
-| GET | `/api/admin/summary` | Admin | Event/rating/case summary |
-| GET | `/api/admin/cases` | Admin | List feedback cases |
-| PATCH | `/api/admin/cases/{reference}` | System Admin | Assign/update case status |
+| POST | `/api/feedback` | Public | Submit customer feedback |
+| GET | `/api/admin/summary` | System Admin | Analytics and operational summary |
+| GET | `/api/admin/cases` | System Admin | List feedback cases |
+| PATCH | `/api/admin/cases/{reference}` | System Admin | Update case status/assignment |
 | POST | `/api/casemgmt/login` | Public login | Create department session |
 | GET | `/api/casemgmt/cases` | Department account | List cases within role scope |
 | PATCH | `/api/casemgmt/cases/{reference}` | Department account + CSRF | Update an authorised case |
 | POST | `/api/admin/casemgmt/departments` | System Admin | Create department |
 | POST | `/api/admin/casemgmt/users` | System Admin | Create department account |
 
-Events: `page_view`, `rating_selected`, `google_review_click`, `whatsapp_support_click`, `feedback_submitted`.
+Tracked event names include `page_view`, `rating_selected`, `google_review_click`, `whatsapp_support_click` and `feedback_submitted`.
 
-## Analytics definitions
+## Analytics interpretation
 
-- A page visit is not automatically a QR scan. QR attribution is captured only when a QR-specific URL parameter is supplied.
-- A WhatsApp click is not a complaint submission.
+- A page visit is not automatically a QR scan. QR attribution is recorded only when a QR-specific URL parameter is supplied.
+- A WhatsApp click is not proof that a complaint was submitted.
 - A Google review-link click is not proof that a review was published.
-- A 1–3 star rating immediately routes the customer to Customer Care on WhatsApp; a 4–5 star rating leaves the Google review option available.
-- Complaint submissions are stored separately as cases and can be assigned and resolved.
+- 1–3 star ratings route the customer to Customer Care on WhatsApp; 4–5 star ratings leave the Google review option available.
+- Submitted complaints are stored separately as cases and can be assigned and resolved.
 
 Example QR URL:
 
+```text
+https://feedback.jayalakshmi.in/pvm?source=qr&campaign=counter-card&qr=pvm-counter-01
 ```
-https://feedback.jayalakshmi.in/palarivattom?source=qr&campaign=counter-card&qr=pvm-counter-01
-```
 
-Use a unique `qr` token per physical placement. Production is published at `https://feedback.jayalakshmi.in` through the JSPL server's Mailcow Nginx reverse proxy on standard HTTPS port 443. The application remains on host port 3004 internally; customers do not enter a port number.
+Use a unique `qr` token for each physical placement.
 
-## Data and privacy
+## Privacy and security
 
-Customer name is optional. A valid contact phone number and feedback message are required. Do not collect unnecessary sensitive personal information. Restrict dashboard access to authorised staff, establish a retention policy, and back up the database securely. The case portal includes department-admin and department-user roles. Detailed immutable audit history, bulk export, automated notifications and consent/retention management are not yet included.
+Customer name is optional; phone and feedback message are required. Do not collect unnecessary sensitive information. Restrict dashboard access to authorised staff, protect the `.env` file and backups, establish a retention policy, and use HTTPS. Customer records contain personal contact information and must be handled accordingly.
 
-## Production-readiness notes
+The current release does not include all enterprise hardening controls. Before expanding usage, plan rate limiting and spam controls, off-host encrypted backups and tested restores, retention/deletion tooling, and appropriate network restrictions for administrator access. Confirm that Customer Care can meet the published response promise.
 
-The app is a deployable first release, not yet a fully hardened enterprise service. Before broad public launch:
-- Change the default admin password.
-- Verify the Google review URL and the WhatsApp number.
-- HTTPS reverse proxy is configured at `https://feedback.jayalakshmi.in` through Mailcow Nginx. Keep the upstream port 3004 private to the server/network where possible and review firewall exposure.
-- Restrict dashboard access to the corporate network/VPN or add stronger identity controls.
-- Configure encrypted off-host backups and test restore.
-- Add rate limiting, spam controls and retention/deletion tooling.
-- Confirm the customer-care team can meet the published 24-hour response target.
-- Test the deployed service using `scripts/smoke-test.sh`.
+## Smoke tests
 
-## Production deployment on jsplserver
+The repository includes `scripts/smoke-test.sh`. **It is not a read-only production check:** it uploads a test logo, creates test notifications and records a page-view event. Run it only against a disposable test deployment or after explicitly accepting those test records in the target environment.
 
-The live service runs on `jsplserver` using Docker Compose. The repository is deployed at `/mnt/storage/appdata/jayalakshmi-customer-experience`.
-
-- Public URL: `https://feedback.jayalakshmi.in`
-- Reverse proxy: Mailcow Nginx, host HTTPS port 443
-- Proxy upstream: `http://172.22.1.1:3004`
-- Docker mapping: host port 3004 to container port 8000
-- Container: `jayalakshmi-customer-experience`
-- Health endpoint: `/api/health`
-- Persistent database volume: `customer_experience_data`
-- Public base URL: `PUBLIC_BASE_URL=https://feedback.jayalakshmi.in`
-
-TLS terminates at Mailcow Nginx. The feedback hostname is included in Mailcow's `ADDITIONAL_SAN` and is issued through the existing HTTP-01 ACME flow. This is an individual-hostname certificate, not a wildcard certificate. Do not remove the hostname from Mailcow configuration or overwrite certificate/key files manually.
-
-The Nginx virtual host is maintained on the server at `/opt/mailcow-dockerized/data/conf/nginx/feedback.conf`. It proxies to the Docker host gateway at `172.22.1.1:3004`, with the original Host and forwarded client/protocol headers. Mailcow Nginx already owns host ports 80/443; do not deploy a competing proxy on those ports.
-
-Useful production checks:
+Example against a test instance:
 
 ```bash
-curl -fsS https://feedback.jayalakshmi.in/api/health
-curl -fsS http://127.0.0.1:3004/api/health
-sudo docker compose ps
-sudo docker compose logs --tail=100 customer-experience
+BASE_URL=http://127.0.0.1:3004 \
+ADMIN_USERNAME=admin \
+ADMIN_PASSWORD='your-test-password' \
+bash scripts/smoke-test.sh
 ```
 
-For full host routing, TLS, ACME renewal and recovery details, see the JSPL server repository's `services/customer-experience-and-https.md`.
+For non-mutating production checks, use the health, authenticated summary/cases and log commands in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
 ## Development
 
@@ -223,3 +270,5 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ADMIN_PASSWORD='local-dev-password' DATABASE_PATH=./data/dev.db uvicorn app.main:app --reload --port 8000
 ```
+
+Use a separate development database. Never point local development or automated tests at the production volume.
