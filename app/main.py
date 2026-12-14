@@ -65,6 +65,15 @@ def init_db() -> None:
           rating INTEGER,
           created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS admin_preferences (
+          id INTEGER PRIMARY KEY CHECK(id=1), toast_enabled INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS admin_notifications (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, notification_type TEXT NOT NULL, title TEXT NOT NULL,
+          message TEXT NOT NULL, reference TEXT NOT NULL DEFAULT '', showroom TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL, read_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_admin_notifications_created ON admin_notifications(created_at);
         CREATE TABLE IF NOT EXISTS feedback (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           reference TEXT NOT NULL UNIQUE,
@@ -127,6 +136,8 @@ def init_db() -> None:
 
         # Seed the first system administrator once. After that, credentials are
         # managed in the dashboard and survive container rebuilds.
+        conn.execute("INSERT OR IGNORE INTO admin_preferences(id,toast_enabled,updated_at) VALUES(1,1,?)",
+                     (datetime.now(timezone.utc).isoformat(),))
         existing_admin = conn.execute("SELECT id FROM admin_credentials WHERE id=1").fetchone()
         if not existing_admin:
             initial_username = ADMIN_USER or "admin"
@@ -258,6 +269,10 @@ class AdminCredentialsUpdate(BaseModel):
     new_password: str = Field(min_length=12, max_length=128)
 
 
+class AdminPreferencesUpdate(BaseModel):
+    toast_enabled: bool
+
+
 def admin(credentials: HTTPBasicCredentials = Depends(security)) -> str:
     with db() as conn:
         row = conn.execute("SELECT username,password_hash FROM admin_credentials WHERE id=1").fetchone()
@@ -280,6 +295,40 @@ def update_admin_credentials(payload: AdminCredentialsUpdate, current_admin: str
             (payload.username.strip(), _password_hash(payload.new_password), datetime.now(timezone.utc).isoformat()),
         )
     return {"updated": True, "username": payload.username.strip()}
+
+
+@app.get("/api/admin/preferences")
+def get_admin_preferences(_: str = Depends(admin)):
+    with db() as conn:
+        row = conn.execute("SELECT toast_enabled FROM admin_preferences WHERE id=1").fetchone()
+    return {"toast_enabled": bool(row["toast_enabled"]) if row else True}
+
+
+@app.patch("/api/admin/preferences")
+def update_admin_preferences(payload: AdminPreferencesUpdate, _: str = Depends(admin)):
+    with db() as conn:
+        conn.execute("INSERT INTO admin_preferences(id,toast_enabled,updated_at) VALUES(1,?,?) "
+                     "ON CONFLICT(id) DO UPDATE SET toast_enabled=excluded.toast_enabled,updated_at=excluded.updated_at",
+                     (int(payload.toast_enabled), datetime.now(timezone.utc).isoformat()))
+    return {"updated": True, "toast_enabled": payload.toast_enabled}
+
+
+@app.get("/api/admin/notifications")
+def list_admin_notifications(_: str = Depends(admin), after_id: int = Query(0, ge=0), limit: int = Query(30, ge=1, le=100)):
+    with db() as conn:
+        rows = conn.execute("SELECT id,notification_type,title,message,reference,showroom,created_at,read_at "
+                            "FROM admin_notifications WHERE id>? ORDER BY id DESC LIMIT ?", (after_id, limit)).fetchall()
+        unread = conn.execute("SELECT COUNT(*) FROM admin_notifications WHERE read_at IS NULL").fetchone()[0]
+        latest = conn.execute("SELECT COALESCE(MAX(id),0) FROM admin_notifications").fetchone()[0]
+    return {"notifications": [dict(row) for row in rows], "unread": unread, "latest_id": latest}
+
+
+@app.post("/api/admin/notifications/read")
+def mark_admin_notifications_read(_: str = Depends(admin)):
+    with db() as conn:
+        conn.execute("UPDATE admin_notifications SET read_at=? WHERE read_at IS NULL",
+                     (datetime.now(timezone.utc).isoformat(),))
+    return {"updated": True}
 
 
 @app.get("/api/showrooms")
@@ -388,6 +437,10 @@ def submit_feedback(payload: FeedbackIn):
             "INSERT INTO events(event_id,event_name,showroom,source,campaign,qr,rating,created_at) VALUES(?,?,?,?,?,?,?,?)",
             (str(uuid.uuid4()), "feedback_submitted", payload.showroom, "portal", "", "", payload.rating, created_at),
         )
+        sr = conn.execute("SELECT name FROM showrooms WHERE slug=?", (payload.showroom,)).fetchone()
+        sr_name = sr["name"] if sr else payload.showroom
+        conn.execute("INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?)",
+                     ("feedback_submitted", "New customer feedback", f"{sr_name} · {payload.rating}/5 rating", reference, payload.showroom, created_at))
     return {"accepted": True, "reference": reference, "message": "Thank you. Your feedback has been recorded."}
 
 
@@ -496,7 +549,7 @@ def admin_cases(_: str = Depends(admin), case_status: Optional[str] = None, show
 def update_case(reference: str, payload: CaseUpdate, _: str = Depends(admin)):
     now = datetime.now(timezone.utc).isoformat()
     with db() as conn:
-        row = conn.execute("SELECT status, first_response_at, resolved_at FROM feedback WHERE reference = ?", (reference,)).fetchone()
+        row = conn.execute("SELECT status, assigned_to, showroom, first_response_at, resolved_at FROM feedback WHERE reference = ?", (reference,)).fetchone()
         if not row:
             raise HTTPException(404, "Case not found")
         first_response = row["first_response_at"]
@@ -507,6 +560,14 @@ def update_case(reference: str, payload: CaseUpdate, _: str = Depends(admin)):
             "UPDATE feedback SET status=?, assigned_to=?, internal_note=?, first_response_at=?, resolved_at=? WHERE reference=?",
             (payload.status, payload.assigned_to.strip(), payload.internal_note.strip(), first_response, resolved_at, reference),
         )
+        if payload.status != row["status"] or payload.assigned_to.strip() != (row["assigned_to"] or ""):
+            sr = conn.execute("SELECT name FROM showrooms WHERE slug=?", (row["showroom"],)).fetchone()
+            sr_name = sr["name"] if sr else row["showroom"]
+            detail = f"{sr_name} · {reference} · {payload.status.replace('_', ' ')}"
+            if payload.assigned_to.strip():
+                detail += f" · assigned to {payload.assigned_to.strip()}"
+            conn.execute("INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?)",
+                         ("case_updated", "Feedback case updated", detail, reference, row["showroom"], now))
     return {"updated": True, "reference": reference, "status": payload.status}
 
 
