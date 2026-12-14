@@ -59,16 +59,16 @@ For a new installation behind a reverse proxy, choose a host port that is not al
 
 ### First login
 
-On a newly created database, the app seeds the initial system administrator from `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env`. The installer currently sets:
+On a newly created database, the app seeds the initial system administrator from \`ADMIN_USERNAME\` and \`ADMIN_PASSWORD\` in \`.env\`. The installer generates a unique 192-bit random password, writes it to the mode-600 \`.env\` file, and displays it once at the end of a successful first installation.
 
-- Username: `admin`
-- Password: `admin`
+- Username: \`admin\` unless changed in \`.env\`
+- Password: generated uniquely by the installer; never a shared default
 
-Sign in, open **Administrator account**, and immediately replace the default credentials with a unique strong password. Sign out and sign back in to verify the new credentials.
+Store the displayed password in an approved password manager immediately. The application refuses to initialize a new database when the password is missing, equals the legacy value \`admin\`, or is shorter than 16 characters. Docker Compose also refuses to start when \`ADMIN_PASSWORD\` is unset.
 
-The password is stored as a PBKDF2 hash in SQLite. The database is authoritative after initial seeding. Editing `.env`, rebuilding the image or rerunning the installer does not replace an existing administrator credential record.
+The password is stored as a PBKDF2 hash in SQLite. The database is authoritative after initial seeding. Editing \`.env\`, rebuilding the image or rerunning the installer does not replace an existing administrator credential record. The installer deliberately stops when it detects the legacy \`ADMIN_PASSWORD=admin\` setting; rotate the administrator credential through the dashboard first and update \`.env\` before deploying this revision.
 
-**Production note:** the current JSPL production account was configured after installation. Do not assume its username or password is `admin` / `admin`; use the active credentials issued to the authorised administrator.
+**Production note:** existing production database credentials are not reset by an application update. Use the active credentials issued to the authorised administrator.
 
 ## 3. Deploy/update the existing JSPL production checkout
 
@@ -203,7 +203,7 @@ For a restore, stop writes, preserve a separate copy of the current database, re
 
 ## 9. Destructive reset — never as routine troubleshooting
 
-`reset-data.sh` is deliberately destructive. It requires two explicit confirmations, validates the expected Compose service and the exact named `/data` volume, creates a protected SQLite online backup in `backups/`, then stops/removes only the Customer Experience container and deletes only that validated data volume. It recreates the app with a clean database seeded with `admin` / `admin`. The backup still contains the old customer data and must be secured/retained or securely deleted under company policy. Never use this script for routine troubleshooting.
+`reset-data.sh` is deliberately destructive. It requires two explicit confirmations, validates the expected Compose service and the exact named `/data` volume, creates a protected SQLite online backup in `backups/`, then stops/removes only the Customer Experience container and deletes only that validated data volume. Before deleting the validated volume, it generates a new random administrator password, safely updates `ADMIN_PASSWORD` in `.env`, and recreates the app with that unique password as the clean database's initial credential. The password is printed once at completion; store it in an approved password manager. The backup still contains the old customer data and must be secured/retained or securely deleted under company policy. Never use this script for routine troubleshooting.
 
 Do not use it to fix authentication, SQL, dashboard loading, API or deployment problems. Back up and obtain explicit approval before any intentional data reset.
 
