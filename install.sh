@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
-INSTALL_DIR="${INSTALL_DIR:-/opt/jayalakshmi-customer-experience}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+if [[ -d "$SCRIPT_DIR/.git" ]]; then
+  DEFAULT_INSTALL_DIR="$SCRIPT_DIR"
+else
+  DEFAULT_INSTALL_DIR="/mnt/storage/appdata/jayalakshmi-customer-experience"
+fi
+INSTALL_DIR="${INSTALL_DIR:-$DEFAULT_INSTALL_DIR}"
 BRANCH="${INSTALL_BRANCH:-main}"
 
 if [[ "${EUID}" -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
