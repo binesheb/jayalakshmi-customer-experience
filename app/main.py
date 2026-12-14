@@ -467,6 +467,16 @@ class DepartmentUserCreate(BaseModel):
     role: str = Field(pattern="^(department_admin|department_user)$")
     department_id: int = Field(gt=0)
 
+class DepartmentUserUpdate(BaseModel):
+    username: str = Field(min_length=3, max_length=40, pattern="^[A-Za-z0-9._-]+$")
+    display_name: str = Field(min_length=2, max_length=100)
+    role: str = Field(pattern="^(department_admin|department_user)$")
+    department_id: int = Field(gt=0)
+    active: bool = True
+
+class DepartmentUserPasswordReset(BaseModel):
+    new_password: str = Field(min_length=12, max_length=128)
+
 class CasePortalLogin(BaseModel):
     username: str = Field(min_length=3, max_length=40)
     password: str = Field(min_length=1, max_length=128)
@@ -643,6 +653,39 @@ def admin_create_department_user(payload: DepartmentUserCreate, _: str=Depends(a
         except sqlite3.IntegrityError:
             raise HTTPException(409,"Username already exists.")
     return {"created":True,"user_id":cur.lastrowid,"username":payload.username.strip(),"role":payload.role}
+
+@app.patch("/api/admin/casemgmt/users/{user_id}")
+def admin_update_department_user(user_id: int, payload: DepartmentUserUpdate, _: str=Depends(admin)):
+    username = payload.username.strip()
+    display_name = payload.display_name.strip()
+    with db() as conn:
+        current = conn.execute("SELECT id FROM department_users WHERE id=?", (user_id,)).fetchone()
+        if not current:
+            raise HTTPException(404, "Department user not found.")
+        dept = conn.execute("SELECT id FROM departments WHERE id=? AND active=1", (payload.department_id,)).fetchone()
+        if not dept:
+            raise HTTPException(404, "Active department not found.")
+        try:
+            conn.execute(
+                "UPDATE department_users SET username=?,display_name=?,role=?,department_id=?,active=? WHERE id=?",
+                (username, display_name, payload.role, payload.department_id, int(payload.active), user_id)
+            )
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "That username is already in use.")
+        # Revoke existing sessions after account changes, and always when disabled.
+        conn.execute("DELETE FROM casemgmt_sessions WHERE user_id=?", (user_id,))
+    return {"updated": True, "user_id": user_id, "username": username, "active": payload.active}
+
+@app.post("/api/admin/casemgmt/users/{user_id}/reset-password")
+def admin_reset_department_user_password(user_id: int, payload: DepartmentUserPasswordReset, _: str=Depends(admin)):
+    with db() as conn:
+        current = conn.execute("SELECT id FROM department_users WHERE id=?", (user_id,)).fetchone()
+        if not current:
+            raise HTTPException(404, "Department user not found.")
+        conn.execute("UPDATE department_users SET password_hash=? WHERE id=?", (_password_hash(payload.new_password), user_id))
+        # Force sign-in again on every device after a password reset.
+        conn.execute("DELETE FROM casemgmt_sessions WHERE user_id=?", (user_id,))
+    return {"updated": True, "password_reset": True, "sessions_revoked": True}
 
 @app.get("/casemgmt")
 @app.get("/casemgmt/")
