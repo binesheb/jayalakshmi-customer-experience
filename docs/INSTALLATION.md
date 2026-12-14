@@ -59,14 +59,14 @@ For a new installation behind a reverse proxy, choose a host port that is not al
 
 ### First login
 
-On a newly created database, the app seeds the initial system administrator from \`ADMIN_USERNAME\` and \`ADMIN_PASSWORD\` in \`.env\`. The installer generates a unique 192-bit random password, writes it to the mode-600 \`.env\` file, and displays it once at the end of a successful first installation.
+On a newly created database, the app seeds the initial system administrator from `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env`. The installer generates a unique 192-bit random password, writes it to the mode-600 `.env` file, and displays it once at the end of a successful first installation.
 
-- Username: \`admin\` unless changed in \`.env\`
+- Username: `admin` unless changed in `.env`
 - Password: generated uniquely by the installer; never a shared default
 
-Store the displayed password in an approved password manager immediately. The application refuses to initialize a new database when the password is missing, equals the legacy value \`admin\`, or is shorter than 16 characters. Docker Compose also refuses to start when \`ADMIN_PASSWORD\` is unset.
+Store the displayed password in an approved password manager immediately. The application refuses to initialize a new database when the password is missing, equals the legacy value `admin`, or is shorter than 16 characters. Docker Compose also refuses to start when `ADMIN_PASSWORD` is unset.
 
-The password is stored as a PBKDF2 hash in SQLite. The database is authoritative after initial seeding. Editing \`.env\`, rebuilding the image or rerunning the installer does not replace an existing administrator credential record. The installer deliberately stops when it detects the legacy \`ADMIN_PASSWORD=admin\` setting; rotate the administrator credential through the dashboard first and update \`.env\` before deploying this revision.
+The password is stored as a PBKDF2 hash in SQLite. The database is authoritative after initial seeding. Editing `.env`, rebuilding the image or rerunning the installer does not replace an existing administrator credential record. The installer deliberately stops when it detects the legacy `ADMIN_PASSWORD=admin` setting; rotate the administrator credential through the dashboard first and update `.env` before deploying this revision.
 
 **Production note:** existing production database credentials are not reset by an application update. Use the active credentials issued to the authorised administrator.
 
