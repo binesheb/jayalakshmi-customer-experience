@@ -47,6 +47,12 @@ def db():
 def init_db() -> None:
     with db() as conn:
         conn.executescript("""
+        CREATE TABLE IF NOT EXISTS admin_credentials (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          username TEXT NOT NULL,
+          password_hash TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS events (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           event_id TEXT NOT NULL UNIQUE,
@@ -117,6 +123,17 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
         CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
         """)
+
+        # Seed the first system administrator once. After that, credentials are
+        # managed in the dashboard and survive container rebuilds.
+        existing_admin = conn.execute("SELECT id FROM admin_credentials WHERE id=1").fetchone()
+        if not existing_admin:
+            initial_username = ADMIN_USER or "admin"
+            initial_password = ADMIN_PASSWORD or "admin"
+            conn.execute(
+                "INSERT INTO admin_credentials(id,username,password_hash,updated_at) VALUES(1,?,?,?)",
+                (initial_username, _password_hash(initial_password), datetime.now(timezone.utc).isoformat()),
+            )
 
         feedback_columns = {row["name"] for row in conn.execute("PRAGMA table_info(feedback)").fetchall()}
         if "department_id" not in feedback_columns:
@@ -235,12 +252,33 @@ class CaseUpdate(BaseModel):
     internal_note: str = Field(default="", max_length=4000)
 
 
+class AdminCredentialsUpdate(BaseModel):
+    username: str = Field(min_length=3, max_length=64, pattern="^[A-Za-z0-9._@-]+$")
+    new_password: str = Field(min_length=12, max_length=128)
+
+
 def admin(credentials: HTTPBasicCredentials = Depends(security)) -> str:
-    valid_user = secrets.compare_digest(credentials.username.encode(), ADMIN_USER.encode())
-    valid_pass = bool(ADMIN_PASSWORD) and secrets.compare_digest(credentials.password.encode(), ADMIN_PASSWORD.encode())
+    with db() as conn:
+        row = conn.execute("SELECT username,password_hash FROM admin_credentials WHERE id=1").fetchone()
+    if row:
+        valid_user = secrets.compare_digest(credentials.username.encode(), row["username"].encode())
+        valid_pass = _password_verify(credentials.password, row["password_hash"])
+    else:
+        valid_user = secrets.compare_digest(credentials.username.encode(), (ADMIN_USER or "admin").encode())
+        valid_pass = secrets.compare_digest(credentials.password.encode(), (ADMIN_PASSWORD or "admin").encode())
     if not (valid_user and valid_pass):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin credentials", headers={"WWW-Authenticate": "Basic"})
     return credentials.username
+
+
+@app.post("/api/admin/credentials")
+def update_admin_credentials(payload: AdminCredentialsUpdate, current_admin: str = Depends(admin)):
+    with db() as conn:
+        conn.execute(
+            "UPDATE admin_credentials SET username=?,password_hash=?,updated_at=? WHERE id=1",
+            (payload.username.strip(), _password_hash(payload.new_password), datetime.now(timezone.utc).isoformat()),
+        )
+    return {"updated": True, "username": payload.username.strip()}
 
 
 @app.get("/api/showrooms")
