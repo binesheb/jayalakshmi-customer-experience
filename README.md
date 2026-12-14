@@ -35,7 +35,7 @@ Sign in to the admin dashboard at `http://cloud.jayalakshmi.in/`. Under **Showro
 - Palarivattom / `PVM` → `http://cloud.jayalakshmi.in/pvm`
 - Kochi / `COK` → `http://cloud.jayalakshmi.in/cok`
 
-The dashboard lists every showroom with its customer URL and a QR-code link. Showroom records are stored in the existing SQLite database volume, so application updates do not remove them. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
+The dashboard lists configured showrooms with their customer URL and QR-code link. Only real, active showroom records are published; unknown showroom paths return 404. The mistakenly added `MG-ROAD` / `mg-road` Ernakulam entry is removed automatically on startup. Historical feedback and analytics rows are retained. Showroom records are stored in the existing SQLite database volume, so application updates do not remove valid records. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
 
 ## Install on Ubuntu
 
@@ -132,25 +132,7 @@ Roles:
 
 The first startup creates a **Customer Care** department and places existing unassigned feedback cases into it. No default department login or shared password is created. The system admin must provision named accounts.
 
-Create a department (system-admin HTTP Basic authentication):
-```bash
-curl -u 'ADMIN_USERNAME:ADMIN_PASSWORD' -H 'Content-Type: application/json' \
-  -d '{"name":"Customer Care"}' http://127.0.0.1:3004/api/admin/casemgmt/departments
-```
-
-List departments and note the returned `department_id`:
-```bash
-curl -u 'ADMIN_USERNAME:ADMIN_PASSWORD' http://127.0.0.1:3004/api/admin/casemgmt/departments
-```
-
-Create a department admin or user (use a unique username and a strong password of at least 12 characters):
-```bash
-curl -u 'ADMIN_USERNAME:ADMIN_PASSWORD' -H 'Content-Type: application/json' \
-  -d '{"username":"care.admin","display_name":"Customer Care Admin","password":"REPLACE_WITH_STRONG_PASSWORD","role":"department_admin","department_id":1}' \
-  http://127.0.0.1:3004/api/admin/casemgmt/users
-```
-
-For a regular department user, set `"role":"department_user"`. Passwords are stored as PBKDF2-HMAC-SHA256 hashes. Department portal sessions are random, server-side records with an eight-hour expiry; cookies are HttpOnly/SameSite=Strict and Secure by default. The portal expects HTTPS in production. For temporary local HTTP testing only, set `CASEMGMT_COOKIE_SECURE=false` in the service environment, then restore it to `true` before public deployment. Never expose the login over plain public HTTP.
+All departments and staff accounts must be created by a signed-in System Admin in the main dashboard under **Department access management**. There is no public registration, self-signup, or department-user account creation page. The admin creates the department first, then creates each staff account, selects its department and assigns either **Department Admin** or **Department User**. Initial passwords must be at least 12 characters and should be shared securely with the staff member.
 
 Case updates are scoped and checked on the server, not just hidden in the interface. Existing system-admin APIs remain separate and are not replaced by department credentials.
 
