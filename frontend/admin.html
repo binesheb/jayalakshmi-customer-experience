@@ -23,6 +23,12 @@ input,select{width:100%;border:1px solid #ddd5d8;border-radius:8px;padding:11px 
 <header><div class="brand"><div class="mark">JS</div><div><div class="eyebrow">JAYALAKSHMI SILKS</div><h1>Customer Experience</h1></div></div><div class="header-actions"><span class="header-note">Showroom feedback & service operations</span><button id="refresh" class="secondary hidden">↻ Refresh</button><button id="logout" class="secondary hidden">Log out</button></div></header>
 <section id="login" class="login"><div class="eyebrow">ADMINISTRATION</div><h2>Welcome back</h2><p class="muted">Sign in to monitor customer feedback, showroom performance and resolution progress.</p><label for="username">Username</label><input id="username" autocomplete="username"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password"><p id="login-error" class="error" role="alert"></p><button id="sign-in" style="width:100%">Sign in to dashboard</button></section>
 <section id="dashboard" class="hidden">
+<section class="panel" id="admin-account-panel"><div class="section-head"><div><h2>Administrator account</h2><p class="muted">Change the default login after your first sign-in.</p></div><span class="section-tag">Account security</span></div>
+<form id="admin-credentials-form"><div class="form-grid">
+<div class="field"><label for="admin-new-username">NEW USERNAME</label><input id="admin-new-username" required minlength="3" maxlength="64" pattern="[A-Za-z0-9._@-]+" value="admin"></div>
+<div class="field"><label for="admin-new-password">NEW PASSWORD</label><input id="admin-new-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters"></div>
+<div class="field"><label for="admin-confirm-password">CONFIRM NEW PASSWORD</label><input id="admin-confirm-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></div>
+<div class="form-actions"><button type="submit">Update login credentials</button></div></div><p id="admin-credentials-status" class="muted" role="status"></p></form></section>
 <div class="filters"><div class="field"><label for="period">REPORTING PERIOD</label><select id="period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option></select></div><div class="field"><label for="showroom">SHOWROOM</label><select id="showroom"><option value="">All showrooms</option></select></div><div class="muted" style="margin-left:auto">Metrics update when you refresh or change filters.</div></div>
 <div class="kpi-grid" id="metrics"></div>
 <div class="insights"><section class="insight"><h3>Customer rating distribution</h3><div class="sub">Ratings recorded during the selected period</div><div id="rating-breakdown"></div></section><section class="insight"><h3>Feedback resolution pipeline</h3><div class="sub">Current case status for the cases returned by the dashboard</div><div class="status-grid" id="case-breakdown"></div></section></div>
@@ -64,6 +70,22 @@ const $=id=>document.getElementById(id);
 function showDashboard(){$("login").classList.add("hidden");$("dashboard").classList.remove("hidden");$("refresh").classList.remove("hidden");$("logout").classList.remove("hidden");load();}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:"Basic "+auth}});if(r.status===401)throw Error("Authentication failed");if(!r.ok)throw Error("Request failed ("+r.status+")");return r.json();}
 $("sign-in").onclick=async()=>{auth=btoa($("username").value+":"+ $("password").value);try{await api("/api/admin/summary");$("login-error").textContent="";showDashboard();}catch(e){auth="";$("login-error").textContent="Sign-in failed. Check username and password."; }};
+$("admin-credentials-form").onsubmit=async e=>{
+ e.preventDefault();
+ const username=$("admin-new-username").value.trim(), password=$("admin-new-password").value, confirm=$("admin-confirm-password").value;
+ const status=$("admin-credentials-status");
+ if(password!==confirm){status.textContent="Passwords do not match.";return;}
+ status.textContent="Updating credentials…";
+ try{
+  await api("/api/admin/credentials",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,new_password:password})});
+  auth=btoa(username+":"+password);
+  $("username").value=username;
+  $("password").value="";
+  $("admin-new-password").value="";
+  $("admin-confirm-password").value="";
+  status.textContent="Administrator login updated. Use the new credentials next time you sign in.";
+ }catch(err){status.textContent=err.message;}
+};
 $("logout").onclick=()=>{auth="";$("dashboard").classList.add("hidden");$("login").classList.remove("hidden");$("refresh").classList.add("hidden");$("logout").classList.add("hidden");$("password").value="";};
 $("refresh").onclick=load;$("period").onchange=load;$("showroom").onchange=load;
 async function load(){try{await loadShowrooms();await loadDepartmentAdmin();const q=new URLSearchParams({days:$("period").value});if($("showroom").value)q.set("showroom",$("showroom").value);const [s,c]=await Promise.all([api("/api/admin/summary?"+q),api("/api/admin/cases?"+($("showroom").value?"showroom="+encodeURIComponent($("showroom").value):""))]);renderSummary(s);renderCases(c.cases);}catch(e){$("cases").textContent=e.message;}}
