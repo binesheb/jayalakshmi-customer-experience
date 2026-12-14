@@ -59,14 +59,17 @@ cd "$INSTALL_DIR"
 
 [[ -f docker-compose.yml && -f Dockerfile ]] || die "Repository is missing docker-compose.yml or Dockerfile."
 FIRST_ENV="false"
+ADMIN_PASSWORD_GENERATED="false"
 if [[ ! -f .env ]]; then
   FIRST_ENV="true"
   umask 077
-  cat > .env <<'ENV'
+  ADMIN_PASSWORD_GENERATED="true"
+  GENERATED_ADMIN_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \\n')"
+  cat > .env <<ENV
 APP_PORT=3004
 PUBLIC_BASE_URL=https://feedback.jayalakshmi.in
 ADMIN_USERNAME=admin
-ADMIN_PASSWORD=admin
+ADMIN_PASSWORD=$GENERATED_ADMIN_PASSWORD
 APP_TIMEZONE=Asia/Kolkata
 ENV
 fi
@@ -92,7 +95,74 @@ set_default_if_missing() {
 set_env_value APP_PORT "$APP_PORT_INPUT"
 set_default_if_missing PUBLIC_BASE_URL "${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}"
 set_default_if_missing ADMIN_USERNAME admin
-set_default_if_missing ADMIN_PASSWORD admin
+if ! grep -q "^ADMIN_PASSWORD=" .env; then
+  GENERATED_ADMIN_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \\n')"
+  printf 'ADMIN_PASSWORD=%s\\n' "$GENERATED_ADMIN_PASSWORD" >> .env
+  ADMIN_PASSWORD_GENERATED="true"
+fi
+if grep -q '^ADMIN_PASSWORD=admin "${APP_TIMEZONE:-Asia/Kolkata}"
+chmod 600 .env
+
+# Port check after packages are installed and before starting containers.
+if command -v python3 >/dev/null 2>&1; then
+  APP_PORT_CHECK="$APP_PORT_INPUT" python3 - <<'PY'
+import os, socket, sys
+port = int(os.environ["APP_PORT_CHECK"])
+s = socket.socket()
+try:
+    s.bind(("0.0.0.0", port))
+except OSError as exc:
+    print(f"ERROR: Port {port} cannot be bound ({exc}). Check the existing service; no container was started.", file=sys.stderr)
+    sys.exit(1)
+finally:
+    s.close()
+PY
+fi
+
+log "Validating Compose configuration ..."
+docker compose config --quiet || die "Compose configuration is invalid."
+log "Building and starting the Customer Experience service ..."
+docker compose up -d --build customer-experience
+
+HEALTHY="false"
+for ((attempt=1; attempt<=40; attempt++)); do
+  if curl --silent --show-error --fail --max-time 5 "http://127.0.0.1:$APP_PORT_INPUT/api/health" >/dev/null 2>&1; then
+    HEALTHY="true"
+    break
+  fi
+  sleep 3
+done
+
+if [[ "$HEALTHY" != "true" ]]; then
+  docker compose ps || true
+  docker compose logs --tail=120 customer-experience || true
+  die "Health check failed. Existing volumes were not removed; inspect logs before retrying."
+fi
+
+log "Installation/startup completed and health check passed."
+echo "Install directory: $INSTALL_DIR"
+echo "Service:           customer-experience"
+echo "Health:            http://127.0.0.1:$APP_PORT_INPUT/api/health"
+echo "Admin dashboard:   ${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}/"
+echo "Department portal: ${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}/userlogin"
+echo
+if [[ "$ADMIN_PASSWORD_GENERATED" == "true" ]]; then
+  echo "A cryptographically random first-run administrator password was generated."
+  echo "Username: ${ADMIN_USERNAME:-admin}"
+  echo "Password: $GENERATED_ADMIN_PASSWORD"
+  echo "Store this password in an approved password manager now."
+  echo "IMPORTANT: this password seeds only a newly created database. Existing database credentials are never reset."
+elif [[ "$FIRST_ENV" == "true" ]]; then
+  echo "Administrator bootstrap credentials were supplied by the environment."
+  echo "The database stores a password hash; later .env edits do not reset it."
+else
+  echo "Existing .env preserved (except APP_PORT). Existing admin credentials were not reset."
+fi
+echo "No Docker volume was deleted."
+docker compose ps
+ .env; then
+  die "Legacy default ADMIN_PASSWORD=admin detected. Rotate the existing administrator password through the dashboard first, then update .env with the new value. No containers were restarted."
+fi
 set_default_if_missing APP_TIMEZONE "${APP_TIMEZONE:-Asia/Kolkata}"
 chmod 600 .env
 
