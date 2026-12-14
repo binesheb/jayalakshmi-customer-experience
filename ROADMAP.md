@@ -8,7 +8,7 @@
 
 | ID | Priority | Finding / control | Current status | Acceptance evidence |
 |---|---|---|---|---|
-| CX-001 | P0 | Remove shared \`admin/admin\` first-run credential | Implemented on review branch; CI pending | Fresh database rejects missing/weak/default password; installer generates a unique secret; password hash verified by tests |
+| CX-001 | P0 | Remove shared `admin/admin` first-run credential | Implemented on review branch; CI pending | Fresh database rejects missing/weak/default password; installer generates a unique secret; password hash verified by tests |
 | CX-002 | P0 | Ensure destructive reset never recreates a shared credential | Implemented on review branch; CI pending | Reset script generates a new secret after backup and before volume removal; reset test/rehearsal required |
 | CX-003 | P1 | Verify administrator authentication, authorization, and credential-change flows | Open | Endpoint-by-endpoint authorization tests and negative tests |
 | CX-004 | P1 | Verify department session expiry, CSRF protection, revocation, and role boundaries | Open | Automated session/CSRF/role regression suite |
@@ -21,15 +21,15 @@
 
 ## Current review branch
 
-Branch: \`security/secure-first-admin-bootstrap\`
+Branch: `security/secure-first-admin-bootstrap`
 
 Changes in this branch:
-- Removed application-level fallback to \`admin/admin\`.
+- Removed application-level fallback to `admin/admin`.
 - New database initialization now fails closed unless a unique password of at least 16 characters is configured.
-- Docker Compose requires \`ADMIN_PASSWORD\` rather than silently supplying a default.
+- Docker Compose requires `ADMIN_PASSWORD` rather than silently supplying a default.
 - Fresh install creates a 192-bit random password and prints it once after a successful health check.
-- Installer refuses the legacy \`ADMIN_PASSWORD=admin\` setting rather than silently redeploying it.
-- Destructive data reset generates a new password and updates the protected \`.env\` before recreating the database.
+- Installer refuses the legacy `ADMIN_PASSWORD=admin` setting rather than silently redeploying it.
+- Destructive data reset generates a new password and updates the protected `.env` before recreating the database.
 - Added regression tests for missing, weak, legacy, valid, and existing-database credentials.
 - Added a minimal CI workflow for the regression suite.
 
