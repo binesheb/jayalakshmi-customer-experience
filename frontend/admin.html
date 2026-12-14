@@ -21,7 +21,7 @@ input,select{width:100%;border:1px solid #ddd5d8;border-radius:8px;padding:11px 
 </style></head>
 <body><main class="wrap">
 <header><div class="brand"><div class="mark">JS</div><div><div class="eyebrow">JAYALAKSHMI SILKS</div><h1>Customer Experience</h1></div></div><div class="header-actions"><span class="header-note">Showroom feedback & service operations</span><button id="refresh" class="secondary hidden">↻ Refresh</button><button id="logout" class="secondary hidden">Log out</button></div></header>
-<section id="login" class="login"><div class="eyebrow">ADMINISTRATION</div><h2>Welcome back</h2><p class="muted">Sign in to monitor customer feedback, showroom performance and resolution progress.</p><label for="username">Username</label><input id="username" autocomplete="username"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password"><p id="login-error" class="error" role="alert"></p><button id="sign-in" style="width:100%">Sign in to dashboard</button></section>
+<section id="login" class="login"><form id="login-form"><div class="eyebrow">ADMINISTRATION</div><h2>Welcome back</h2><p class="muted">Sign in to monitor customer feedback, showroom performance and resolution progress.</p><label for="username">Username</label><input id="username" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><p id="login-error" class="error" role="alert"></p><button id="sign-in" type="submit" style="width:100%">Sign in to dashboard</button></form></section>
 <section id="dashboard" class="hidden">
 <section class="panel" id="admin-account-panel"><div class="section-head"><div><h2>Administrator account</h2><p class="muted">Change the default login after your first sign-in.</p></div><span class="section-tag">Account security</span></div>
 <form id="admin-credentials-form"><div class="form-grid">
@@ -67,9 +67,10 @@ input,select{width:100%;border:1px solid #ddd5d8;border-radius:8px;padding:11px 
 <script>
 let auth="";
 const $=id=>document.getElementById(id);
+function basicAuth(username,password){const bytes=new TextEncoder().encode(username+":"+password);let binary="";for(const byte of bytes)binary+=String.fromCharCode(byte);return btoa(binary);}
 function showDashboard(){$("login").classList.add("hidden");$("dashboard").classList.remove("hidden");$("refresh").classList.remove("hidden");$("logout").classList.remove("hidden");load();}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:"Basic "+auth}});if(r.status===401)throw Error("Authentication failed");if(!r.ok)throw Error("Request failed ("+r.status+")");return r.json();}
-$("sign-in").onclick=async()=>{auth=btoa($("username").value+":"+ $("password").value);try{await api("/api/admin/summary");$("login-error").textContent="";showDashboard();}catch(e){auth="";$("login-error").textContent="Sign-in failed. Check username and password."; }};
+$("login-form").onsubmit=async e=>{e.preventDefault();$("sign-in").disabled=true;$("login-error").textContent="Signing in…";auth=basicAuth($("username").value.trim(),$("password").value);try{await api("/api/admin/summary");$("login-error").textContent="";showDashboard();}catch(e){auth="";$("login-error").textContent=e.message==="Authentication failed"?"Invalid username or password.":"Unable to reach the dashboard. Please try again."; }finally{$("sign-in").disabled=false;}};
 $("admin-credentials-form").onsubmit=async e=>{
  e.preventDefault();
  const username=$("admin-new-username").value.trim(), password=$("admin-new-password").value, confirm=$("admin-confirm-password").value;
@@ -78,7 +79,7 @@ $("admin-credentials-form").onsubmit=async e=>{
  status.textContent="Updating credentials…";
  try{
   await api("/api/admin/credentials",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,new_password:password})});
-  auth=btoa(username+":"+password);
+  auth=basicAuth(username,password);
   $("username").value=username;
   $("password").value="";
   $("admin-new-password").value="";
