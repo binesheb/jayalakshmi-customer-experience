@@ -82,8 +82,8 @@ log "Applying update and restarting the application ..."
 docker compose up -d --no-deps customer-experience
 
 APP_PORT="$(sed -n 's/^APP_PORT=//p' .env | tail -n 1 | tr -d '\r' | tr -d ' ')"
-APP_PORT="${APP_PORT:-3004}"
-[[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] || die "Invalid APP_PORT in .env: $APP_PORT"
+APP_PORT="${APP_PORT:-}"
+[[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] || die "APP_PORT is missing or invalid in .env. Re-run install.sh and enter a valid port."
 (( APP_PORT >= 1 && APP_PORT <= 65535 )) || die "APP_PORT is outside the valid TCP port range."
 
 log "Waiting for health check at http://127.0.0.1:$APP_PORT$HEALTH_PATH ..."
