@@ -47,6 +47,12 @@ def db():
         conn.close()
 
 
+def _notify(conn, notification_type: str, title: str, message: str, reference: str = "", showroom: str = "", created_at: str | None = None):
+    stamp = created_at or datetime.now(timezone.utc).isoformat()
+    conn.execute("INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?)",
+                 (notification_type, title, message, reference or "", showroom or "", stamp))
+
+
 def init_db() -> None:
     with db() as conn:
         conn.executescript("""
@@ -318,6 +324,22 @@ def update_admin_preferences(payload: AdminPreferencesUpdate, _: str = Depends(a
 @app.get("/api/admin/notifications")
 def list_admin_notifications(_: str = Depends(admin), after_id: int = Query(0, ge=0), limit: int = Query(30, ge=1, le=100)):
     with db() as conn:
+        now = datetime.now(timezone.utc)
+        for row in conn.execute("SELECT reference,showroom,created_at,status,assigned_to FROM feedback WHERE status!='resolved'").fetchall():
+            try:
+                age = now - datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+            except (TypeError, ValueError):
+                continue
+            sr = conn.execute("SELECT name FROM showrooms WHERE slug=?", (row["showroom"],)).fetchone()
+            sr_name = sr["name"] if sr else row["showroom"]
+            if not (row["assigned_to"] or "").strip() and age >= timedelta(minutes=15):
+                exists = conn.execute("SELECT 1 FROM admin_notifications WHERE notification_type='case_unassigned_15m' AND reference=? LIMIT 1", (row["reference"],)).fetchone()
+                if not exists:
+                    _notify(conn, "case_unassigned_15m", "Action required: case unassigned for 15 minutes", f"{sr_name} · {row['reference']} · no employee assigned", row["reference"], row["showroom"])
+            if age >= timedelta(hours=24):
+                exists = conn.execute("SELECT 1 FROM admin_notifications WHERE notification_type='case_open_24h' AND reference=? LIMIT 1", (row["reference"],)).fetchone()
+                if not exists:
+                    _notify(conn, "case_open_24h", "Overdue: case open for 24 hours", f"{sr_name} · {row['reference']} · current status: {row['status'].replace('_',' ')}", row["reference"], row["showroom"])
         rows = conn.execute("SELECT id,notification_type,title,message,reference,showroom,created_at,read_at "
                             "FROM admin_notifications WHERE id>? ORDER BY id DESC LIMIT ?", (after_id, limit)).fetchall()
         unread = conn.execute("SELECT COUNT(*) FROM admin_notifications WHERE read_at IS NULL").fetchone()[0]
@@ -476,6 +498,17 @@ def record_event(payload: EventIn):
             "INSERT INTO events(event_id,event_name,showroom,source,campaign,qr,rating,created_at) VALUES(?,?,?,?,?,?,?,?)",
             (event_id, payload.event, payload.showroom, payload.source, payload.campaign, payload.qr, payload.rating, created_at),
         )
+        sr = conn.execute("SELECT name FROM showrooms WHERE slug=?", (payload.showroom,)).fetchone()
+        sr_name = sr["name"] if sr else payload.showroom
+        event_labels = {
+            "page_view": ("Customer opened feedback page", f"{sr_name} · Customer feedback page opened"),
+            "rating_selected": ("Customer selected a rating", f"{sr_name} · {payload.rating or 'Unknown'}/5 rating selected"),
+            "google_review_click": ("Google review link clicked", f"{sr_name} · Customer clicked the Google review link"),
+            "whatsapp_support_click": ("WhatsApp support clicked", f"{sr_name} · Customer clicked WhatsApp Customer Care"),
+            "feedback_submitted": ("Feedback activity recorded", f"{sr_name} · Feedback event recorded"),
+        }
+        title, detail = event_labels[payload.event]
+        _notify(conn, payload.event, title, detail, "", payload.showroom, created_at)
     return {"accepted": True, "event_id": event_id}
 
 
@@ -494,8 +527,9 @@ def submit_feedback(payload: FeedbackIn):
         )
         sr = conn.execute("SELECT name FROM showrooms WHERE slug=?", (payload.showroom,)).fetchone()
         sr_name = sr["name"] if sr else payload.showroom
-        conn.execute("INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?)",
-                     ("feedback_submitted", "New customer feedback", f"{sr_name} · {payload.rating}/5 rating", reference, payload.showroom, created_at))
+        _notify(conn, "feedback_submitted", "New customer feedback", f"{sr_name} · {payload.rating}/5 rating", reference, payload.showroom, created_at)
+        if payload.rating <= 3:
+            _notify(conn, "low_rating", "Critical: low customer rating", f"{sr_name} · {payload.rating}/5 rating · {reference}", reference, payload.showroom, created_at)
     return {"accepted": True, "reference": reference, "message": "Thank you. Your feedback has been recorded."}
 
 
@@ -621,8 +655,11 @@ def update_case(reference: str, payload: CaseUpdate, _: str = Depends(admin)):
             detail = f"{sr_name} · {reference} · {payload.status.replace('_', ' ')}"
             if payload.assigned_to.strip():
                 detail += f" · assigned to {payload.assigned_to.strip()}"
-            conn.execute("INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?)",
-                         ("case_updated", "Feedback case updated", detail, reference, row["showroom"], now))
+            _notify(conn, "case_updated", "Feedback case updated", detail, reference, row["showroom"], now)
+            if payload.status == "resolved" and row["status"] != "resolved":
+                _notify(conn, "case_resolved", "Feedback case resolved", f"{sr_name} · {reference}", reference, row["showroom"], now)
+            if payload.assigned_to.strip() and payload.assigned_to.strip() != (row["assigned_to"] or ""):
+                _notify(conn, "case_assigned", "Feedback case assigned", f"{sr_name} · {reference} · assigned to {payload.assigned_to.strip()}", reference, row["showroom"], now)
     return {"updated": True, "reference": reference, "status": payload.status}
 
 
@@ -777,6 +814,16 @@ def casemgmt_update_case(reference: str, payload: CasePortalUpdate, actor=Depend
         resolved_at = now if payload.status == "resolved" else None
         conn.execute("UPDATE feedback SET status=?,assigned_to=?,internal_note=?,first_response_at=?,resolved_at=? WHERE reference=?",
                      (payload.status, assignee, payload.note.strip() or row["internal_note"], first_response, resolved_at, reference))
+        sr = conn.execute("SELECT name FROM showrooms WHERE slug=?", (row["showroom"],)).fetchone()
+        sr_name = sr["name"] if sr else row["showroom"]
+        if payload.note.strip() and payload.note.strip() != (row["internal_note"] or ""):
+            _notify(conn, "case_response", "Employee added a case response", f"{sr_name} · {reference} · {actor['display_name']}", reference, row["showroom"], now)
+        if payload.status != row["status"]:
+            _notify(conn, "case_updated", "Feedback case updated", f"{sr_name} · {reference} · {payload.status.replace('_',' ')}", reference, row["showroom"], now)
+        if payload.status == "resolved" and row["status"] != "resolved":
+            _notify(conn, "case_resolved", "Feedback case resolved", f"{sr_name} · {reference}", reference, row["showroom"], now)
+        if assignee and assignee != (row["assigned_to"] or ""):
+            _notify(conn, "case_assigned", "Feedback case assigned", f"{sr_name} · {reference} · assigned to {assignee}", reference, row["showroom"], now)
     return {"updated":True,"reference":reference,"status":payload.status}
 
 @app.get("/api/casemgmt/department-users")
