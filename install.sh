@@ -12,6 +12,8 @@ else
 fi
 INSTALL_DIR="${INSTALL_DIR:-$DEFAULT_INSTALL_DIR}"
 BRANCH="${INSTALL_BRANCH:-main}"
+ADMIN_PASSWORD_INPUT="${ADMIN_PASSWORD:-}"
+unset ADMIN_PASSWORD
 
 log() { printf '\n[%s] %s\n' "$(date '+%F %T')" "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
@@ -63,9 +65,17 @@ ADMIN_PASSWORD_GENERATED="false"
 if [[ ! -f .env ]]; then
   FIRST_ENV="true"
   umask 077
-  ADMIN_PASSWORD_GENERATED="true"
-  GENERATED_ADMIN_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
-  cat > .env <<ENV
+  if [[ -n "$ADMIN_PASSWORD_INPUT" ]]; then
+    GENERATED_ADMIN_PASSWORD="$ADMIN_PASSWORD_INPUT"
+  else
+    ADMIN_PASSWORD_GENERATED="true"
+  if [[ -n "$ADMIN_PASSWORD_INPUT" ]]; then
+    GENERATED_ADMIN_PASSWORD="$ADMIN_PASSWORD_INPUT"
+  else
+    GENERATED_ADMIN_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')"
+    ADMIN_PASSWORD_GENERATED="true"
+  fi
+  printf 'ADMIN_PASSWORD=%s\n' "$GENERATED_ADMIN_PASSWORD"
 APP_PORT=3004
 PUBLIC_BASE_URL=https://feedback.jayalakshmi.in
 ADMIN_USERNAME=admin
