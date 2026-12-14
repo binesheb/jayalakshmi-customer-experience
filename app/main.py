@@ -140,6 +140,13 @@ def init_db() -> None:
         CREATE INDEX IF NOT EXISTS idx_events_showroom ON events(showroom);
         CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
         CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
+        -- Cover the dashboard's repeated showroom/date/event aggregates and case queue.
+        CREATE INDEX IF NOT EXISTS idx_events_showroom_created_event ON events(showroom, created_at, event_name);
+        CREATE INDEX IF NOT EXISTS idx_events_created_event ON events(created_at, event_name);
+        CREATE INDEX IF NOT EXISTS idx_feedback_showroom_created ON feedback(showroom, created_at);
+        CREATE INDEX IF NOT EXISTS idx_feedback_created_status ON feedback(created_at, status);
+        CREATE INDEX IF NOT EXISTS idx_feedback_open_showroom_created ON feedback(showroom, created_at) WHERE status != 'resolved';
+        CREATE INDEX IF NOT EXISTS idx_admin_notifications_id ON admin_notifications(id);
         """)
 
         # Seed the first system administrator once. After that, credentials are
