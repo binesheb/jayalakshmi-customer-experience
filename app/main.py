@@ -162,6 +162,7 @@ def init_db() -> None:
         conn.execute("UPDATE showrooms SET name='Jayalakshmi Silks MG Road Kochi' WHERE code='COK' AND slug='cok'")
         # Remove the mistakenly seeded MG Road Ernakulam showroom. Feedback and
         # analytics rows are retained; only the invalid directory identity is removed.
+        conn.execute("DELETE FROM showroom_aliases WHERE old_slug='mg-road'")
         invalid_showrooms = conn.execute("SELECT id FROM showrooms WHERE code='MG-ROAD' OR slug='mg-road'").fetchall()
         for invalid in invalid_showrooms:
             conn.execute("DELETE FROM showroom_aliases WHERE showroom_id=?", (invalid["id"],))
