@@ -29,6 +29,7 @@ Changes in this branch:
 - Docker Compose requires `ADMIN_PASSWORD` rather than silently supplying a default.
 - Fresh install creates a 192-bit random password and prints it once after a successful health check.
 - Installer refuses the legacy `ADMIN_PASSWORD=admin` setting rather than silently redeploying it.
+- Updater now requires a configured 16+ character non-default password in `.env` and prevents inherited shell environment variables from overriding it.
 - Destructive data reset generates a new password and updates the protected `.env` before recreating the database.
 - Added regression tests for missing, weak, legacy, valid, and existing-database credentials.
 - Added a minimal CI workflow for the regression suite.
