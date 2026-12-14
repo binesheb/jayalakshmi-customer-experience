@@ -2,6 +2,8 @@
 # Safe updater for Jayalakshmi Silks Customer Experience.
 # Fast-forward only; preserve .env and the persistent SQLite volume.
 set -Eeuo pipefail
+# Use the protected .env as the sole Compose credential source.
+unset ADMIN_PASSWORD
 
 REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -25,6 +27,11 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$I
 REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "Unable to identify Git repository."
 [[ "$REPO_ROOT" == "$INSTALL_DIR" ]] || die "Repository root mismatch: $REPO_ROOT"
 [[ -f docker-compose.yml && -f Dockerfile && -f .env ]] || die "docker-compose.yml, Dockerfile or .env is missing."
+ADMIN_PASSWORD_CONFIG="$(sed -n 's/^ADMIN_PASSWORD=//p' .env | tail -n1 | tr -d '\r')"
+[[ -n "$ADMIN_PASSWORD_CONFIG" ]] || die "ADMIN_PASSWORD is missing from .env. No update was attempted."
+[[ "$ADMIN_PASSWORD_CONFIG" != "admin" ]] || die "Legacy default ADMIN_PASSWORD=admin detected. Rotate the administrator password and update .env before updating."
+(( ${#ADMIN_PASSWORD_CONFIG} >= 16 )) || die "ADMIN_PASSWORD in .env must be at least 16 characters before updating."
+unset ADMIN_PASSWORD_CONFIG
 LOCK_FILE="/tmp/jayalakshmi-customer-experience-update.lock"
 exec 9>"$LOCK_FILE"
 flock -n 9 || die "Another update is already running."
