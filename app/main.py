@@ -102,7 +102,6 @@ def init_db() -> None:
             ("Thrissur", "THRISSUR", "thrissur"),
             ("Mangalore", "MANGALORE", "mangalore"),
             ("Trivandrum", "TRIVANDRUM", "trivandrum"),
-            ("MG Road Ernakulam", "MG-ROAD", "mg-road"),
         ]
         now = datetime.now(timezone.utc).isoformat()
         for name, code, slug in known:
@@ -121,6 +120,8 @@ def init_db() -> None:
         conn.execute("UPDATE events SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE feedback SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE showrooms SET name='Jayalakshmi Silks MG Road Kochi' WHERE code='COK' AND slug='cok'")
+        # Retire the duplicate/obsolete MG Road Ernakulam entry without deleting historical feedback.
+        conn.execute("UPDATE showrooms SET active=0 WHERE code='MG-ROAD' OR slug='mg-road'")
         # Default Google Business Profile Place IDs. Only fill blank values so
         # IDs explicitly maintained by an administrator are never overwritten.
         default_business_ids = {
