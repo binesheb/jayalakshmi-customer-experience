@@ -24,7 +24,6 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 | `thrissur` | Thrissur |
 | `mangalore` | Mangalore |
 | `trivandrum` | Trivandrum |
-| `mg-road` | MG Road Ernakulam |
 
 Customer route: `/palarivattom` (and corresponding route for each slug). Dashboard: `/`.
 
