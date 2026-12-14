@@ -418,11 +418,64 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
             "AVG((julianday(resolved_at)-julianday(created_at))*1440) AS avg_resolution_minutes "
             "FROM feedback WHERE " + feedback_filter, feedback_args
         ).fetchone()
+
+        # Daily activity is an event count, not a unique-customer count.
+        daily = conn.execute(
+            "SELECT date(created_at) AS day, "
+            "SUM(CASE WHEN event_name='page_view' THEN 1 ELSE 0 END) AS visits, "
+            "SUM(CASE WHEN event_name='rating_selected' THEN 1 ELSE 0 END) AS ratings, "
+            "SUM(CASE WHEN event_name='feedback_submitted' THEN 1 ELSE 0 END) AS feedback "
+            "FROM events WHERE " + where + " GROUP BY date(created_at) ORDER BY day",
+            args
+        ).fetchall()
+
+        showroom_sql = (
+            "SELECT s.slug, s.name, "
+            "SUM(CASE WHEN e.event_name='page_view' THEN 1 ELSE 0 END) AS visits, "
+            "SUM(CASE WHEN e.event_name='rating_selected' THEN 1 ELSE 0 END) AS ratings, "
+            "ROUND(AVG(CASE WHEN e.event_name='rating_selected' THEN e.rating END),2) AS avg_rating, "
+            "SUM(CASE WHEN e.event_name='rating_selected' AND e.rating<=3 THEN 1 ELSE 0 END) AS low_ratings, "
+            "SUM(CASE WHEN e.event_name='google_review_click' THEN 1 ELSE 0 END) AS google_clicks, "
+            "SUM(CASE WHEN e.event_name='whatsapp_support_click' THEN 1 ELSE 0 END) AS whatsapp_clicks, "
+            "COUNT(DISTINCT f.reference) AS feedback_cases "
+            "FROM showrooms s "
+            "LEFT JOIN events e ON e.showroom=s.slug AND e.created_at>=? "
+            "LEFT JOIN feedback f ON f.showroom=s.slug AND f.created_at>=? "
+        )
+        showroom_args = [since, since]
+        if showroom:
+            showroom_sql += "WHERE s.slug=? "
+            showroom_args.append(showroom)
+        showroom_sql += "GROUP BY s.id,s.slug,s.name ORDER BY feedback_cases DESC, ratings DESC, s.name"
+        showroom_rows = conn.execute(showroom_sql, showroom_args).fetchall()
+
+        live_filter = "status!='resolved'" + (" AND showroom=?" if showroom else "")
+        live_args = [showroom] if showroom else []
+        live_cases = conn.execute(
+            "SELECT COUNT(*) AS open_cases, "
+            "SUM(CASE WHEN TRIM(COALESCE(assigned_to,''))='' THEN 1 ELSE 0 END) AS unassigned, "
+            "SUM(CASE WHEN rating<=3 THEN 1 ELSE 0 END) AS low_rating, "
+            "SUM(CASE WHEN julianday('now')-julianday(created_at)>1 THEN 1 ELSE 0 END) AS over_24h, "
+            "SUM(CASE WHEN julianday('now')-julianday(created_at)>2 THEN 1 ELSE 0 END) AS over_48h, "
+            "MAX((julianday('now')-julianday(created_at))*24) AS oldest_open_hours "
+            "FROM feedback WHERE " + live_filter, live_args
+        ).fetchone()
+        case_aging = conn.execute(
+            "SELECT "
+            "SUM(CASE WHEN julianday('now')-julianday(created_at)<=1 THEN 1 ELSE 0 END) AS under_24h, "
+            "SUM(CASE WHEN julianday('now')-julianday(created_at)>1 AND julianday('now')-julianday(created_at)<=2 THEN 1 ELSE 0 END) AS between_24_48h, "
+            "SUM(CASE WHEN julianday('now')-julianday(created_at)>2 THEN 1 ELSE 0 END) AS over_48h "
+            "FROM feedback WHERE " + live_filter, live_args
+        ).fetchone()
     return {"period_days": days, "showroom": showroom or "all", "events": [dict(x) for x in events],
             "ratings": [dict(x) for x in ratings], "cases_by_status": [dict(x) for x in cases],
             "submitted_feedback": total_feedback,
             "avg_first_response_minutes": round(sla["avg_first_response_minutes"], 1) if sla["avg_first_response_minutes"] is not None else None,
-            "avg_resolution_minutes": round(sla["avg_resolution_minutes"], 1) if sla["avg_resolution_minutes"] is not None else None}
+            "avg_resolution_minutes": round(sla["avg_resolution_minutes"], 1) if sla["avg_resolution_minutes"] is not None else None,
+            "daily_activity": [dict(x) for x in daily],
+            "showroom_performance": [dict(x) for x in showroom_rows],
+            "live_operations": dict(live_cases),
+            "case_aging": dict(case_aging)}
 
 
 @app.get("/api/admin/cases")
