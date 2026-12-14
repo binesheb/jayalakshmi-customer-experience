@@ -494,7 +494,7 @@ def casemgmt_login(payload: CasePortalLogin, response: Response):
         conn.execute("INSERT INTO casemgmt_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES(?,?,?,?,?)",
                      (_token_hash(session_token), row["id"], _token_hash(csrf_token), expires.isoformat(), now.isoformat()))
     secure = os.getenv("CASEMGMT_COOKIE_SECURE", "true").lower() in {"1","true","yes"}
-    response.set_cookie("jcx_session", session_token, httponly=True, secure=secure, samesite="strict", max_age=28800, path="/casemgmt")
+    response.set_cookie("jcx_session", session_token, httponly=True, secure=secure, samesite="strict", max_age=28800, path="/")
     response.set_cookie("jcx_csrf", csrf_token, httponly=False, secure=secure, samesite="strict", max_age=28800, path="/")
     return {"authenticated": True}
 
@@ -503,7 +503,7 @@ def casemgmt_logout(request: Request, response: Response, actor=Depends(require_
     token = request.cookies.get("jcx_session", "")
     with db() as conn:
         conn.execute("DELETE FROM casemgmt_sessions WHERE token_hash=?", (_token_hash(token),))
-    response.delete_cookie("jcx_session", path="/casemgmt")
+    response.delete_cookie("jcx_session", path="/")
     response.delete_cookie("jcx_csrf", path="/")
     return {"logged_out": True}
 
