@@ -14,6 +14,10 @@ INSTALL_DIR="${INSTALL_DIR:-$DEFAULT_INSTALL_DIR}"
 BRANCH="${INSTALL_BRANCH:-main}"
 ADMIN_PASSWORD_INPUT="${ADMIN_PASSWORD:-}"
 unset ADMIN_PASSWORD
+if [[ -n "$ADMIN_PASSWORD_INPUT" && ! "$ADMIN_PASSWORD_INPUT" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
+  printf "ERROR: Explicit ADMIN_PASSWORD must be at least 16 characters and use only letters, digits, _ or -.\\n" >&2
+  exit 1
+fi
 
 log() { printf '\n[%s] %s\n' "$(date '+%F %T')" "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
