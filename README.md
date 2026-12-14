@@ -8,9 +8,9 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 - 1–5 star rating capture.
 - Ratings below 4 stars (1–3) immediately open WhatsApp Customer Care with the showroom and selected rating pre-filled. Ratings of 4–5 remain eligible to continue to the Google review link.
 - WhatsApp support remains available to every visitor through the Contact Customer Care link.
-- Customer feedback submission with optional name and phone.
+- Customer feedback submission with optional name and mandatory contact phone number.
 - SQLite persistence on a Docker named volume.
-- Admin dashboard protected by HTTP Basic authentication.
+- System admin dashboard protected by HTTP Basic authentication.\n- Separate department case portal at `/casemgmt` with individual accounts and role-based case access.
 - Case workflow: pending → assigned → in progress → resolved.
 - Showroom, campaign and QR attribution in event records.
 - Health endpoint and repeatable Ubuntu/Docker installer.
@@ -128,7 +128,7 @@ Business-facing settings are in `frontend/config.js`. Verify the Google review U
 | POST | `/api/feedback` | Public | Submit a customer feedback case |
 | GET | `/api/admin/summary` | Admin | Event/rating/case summary |
 | GET | `/api/admin/cases` | Admin | List feedback cases |
-| PATCH | `/api/admin/cases/{reference}` | Admin | Assign/update case status |
+| PATCH | `/api/admin/cases/{reference}` | System Admin | Assign/update case status |\n| POST | `/api/casemgmt/login` | Public login | Create department session |\n| GET | `/api/casemgmt/cases` | Department account | List cases within role scope |\n| PATCH | `/api/casemgmt/cases/{reference}` | Department account + CSRF | Update an authorised case |\n| POST | `/api/admin/casemgmt/departments` | System Admin | Create department |\n| POST | `/api/admin/casemgmt/users` | System Admin | Create department account |
 
 Events: `page_view`, `rating_selected`, `google_review_click`, `whatsapp_support_click`, `feedback_submitted`.
 
@@ -150,7 +150,7 @@ Use a unique `qr` token per physical placement. For production use, place the ap
 
 ## Data and privacy
 
-Customer name and phone are optional. Feedback message is required. Do not collect unnecessary sensitive personal information. Restrict dashboard access to authorised staff, establish a retention policy, and back up the database securely. The initial release does not yet include staff roles, audit history, bulk export, automated notifications or consent/retention management.
+Customer name is optional. A valid contact phone number and feedback message are required. Do not collect unnecessary sensitive personal information. Restrict dashboard access to authorised staff, establish a retention policy, and back up the database securely. The case portal includes department-admin and department-user roles. Detailed immutable audit history, bulk export, automated notifications and consent/retention management are not yet included.
 
 ## Production-readiness notes
 
