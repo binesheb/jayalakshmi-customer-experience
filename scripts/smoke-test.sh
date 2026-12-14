@@ -33,4 +33,6 @@ curl --silent --show-error --fail -X POST "$BASE_URL/api/events" \
   -d '{"event":"page_view","showroom":"palarivattom","source":"smoke-test","campaign":"","qr":""}' \
   | grep -q '"accepted":true'
 echo "PASS event ingestion"
+curl --silent --show-error --fail --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" "$BASE_URL/api/admin/notifications?limit=10" | grep -q '"Customer opened feedback page"'
+echo "PASS customer activity creates admin toast notification"
 echo "Smoke tests passed."
