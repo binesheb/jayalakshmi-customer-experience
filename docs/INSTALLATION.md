@@ -102,7 +102,7 @@ Then run:
 bash update.sh
 ```
 
-The updater fetches `origin/main`, only fast-forwards, validates Compose, creates a consistent SQLite online backup from a running app container, builds the service, applies the update and waits for health. It also refuses to update when `ADMIN_PASSWORD` is missing, shorter than 16 characters, or still set to the legacy `admin` default; the protected `.env` is the sole Compose credential source. The backup is written to the repository's ignored `backups/` directory with mode 600; the seven newest pre-update backups are retained. It does not delete the persistent volume or reset the database. If the health check fails, it prints service status and logs; the pre-update database backup remains available for a controlled recovery.
+The updater fetches `origin/main`, only fast-forwards, validates Compose, creates a consistent SQLite online backup from a running app container, builds the service, applies the update and waits for health. The existing SQLite administrator credential record remains authoritative during upgrades; the updater does not rotate or reset it. If a new/empty database is initialized, the application fails closed unless `ADMIN_PASSWORD` is at least 16 characters and is not the legacy `admin` value. The backup is written to the repository's ignored `backups/` directory with mode 600; the seven newest pre-update backups are retained. It does not delete the persistent volume or reset the database. If the health check fails, it prints service status and logs; the pre-update database backup remains available for a controlled recovery.
 
 Do not run `install.sh` as an update command. Do not run `reset-data.sh` as a deployment or repair command.
 
