@@ -89,7 +89,7 @@ fi
 set_env_value() {
   local key="$1" value="$2" tmp
   tmp="$(mktemp)"
-  if grep -q "^\${key}=" .env; then
+  if grep -q "^${key}=" .env; then
     awk -v key="$key" -v value="$value" 'BEGIN { FS=OFS="=" } $1==key { $0=key "=" value; found=1 } { print } END { if (!found) print key "=" value }' .env > "$tmp"
   else
     cat .env > "$tmp"
