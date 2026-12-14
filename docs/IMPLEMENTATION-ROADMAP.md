@@ -84,7 +84,7 @@ Documentation-only changes may proceed. Production, credentials, customer/employ
 
 ## 12. Known security findings — linked remediation register
 
-Findings below are carried forward from code/configuration review. They remain open pending implementation and test evidence. See [security remediation detail](SECURITY-REMEDIATION-ROADMAP.md).
+Findings below are carried forward from code/configuration review. They remain open pending implementation and test evidence. See [security remediation detail](../SECURITY-REMEDIATION-ROADMAP.md).
 
 | ID | Severity | Finding | Required verification | Status |
 |---|---|---|---|---|
