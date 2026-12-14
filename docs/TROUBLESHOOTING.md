@@ -5,7 +5,7 @@ This runbook is designed to diagnose the Jayalakshmi Silks Customer Experience a
 ## Golden rules
 
 1. Do not run `reset-data.sh` to fix an application problem.
-2. Do not run `docker compose down -v`, `docker volume rm`, `docker volume prune` or `docker system prune --volumes`.
+2. Do not run `docker compose down -v`, `docker volume rm`, `docker volume prune` or `docker system prune --volumes` manually. The reviewed `reset-data.sh` is the sole documented destructive reset path and requires explicit confirmation plus a pre-reset backup.
 3. Do not delete, rename or recreate `customer_experience_data`.
 4. Do not overwrite `.env` with `.env.example` on a live server.
 5. Do not stop or reconfigure Mailcow as a first response to an application problem.
@@ -167,7 +167,7 @@ Do not restart or stop the Mailcow stack for an application-only failure.
 
 ## 7. Updater says “Working tree has local changes”
 
-The updater deliberately refuses to deploy if the checkout has staged or unstaged changes.
+The updater deliberately refuses to deploy if the checkout has staged or unstaged changes. Before applying code, it creates a consistent SQLite online backup from the running application container in the ignored `backups/` directory. It retains the seven newest pre-update backups; arrange separate off-host backups for disaster recovery.
 
 Inspect both the status and diff:
 
@@ -290,7 +290,7 @@ bash reset-data.sh
 
 They can delete the only copy of feedback, case history, analytics, administrator credentials, department users, showroom configuration and branding.
 
-If a full reset is genuinely required, obtain explicit business approval, take and verify an off-host backup, document the expected data loss, and use a separate approved maintenance plan.
+If a full reset is genuinely required, obtain explicit business approval and use the reviewed script from the production repository. It creates a protected SQLite online backup under `backups/`, requires two confirmations, validates the `/data` volume labels and deletes only that volume. The backup contains personal data and must be access-controlled. The reset is still irreversible from the running application; restoring the backup requires a separate controlled recovery procedure.
 
 ## 14. Escalation information to collect
 
