@@ -12,28 +12,14 @@ BRANCH="${INSTALL_BRANCH:-main}"
 
 if [[ "${EUID}" -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
 
-# Collect operator settings before changing the host.
+# Collect only the host port. First login is admin/admin.
 while true; do
   read -r -p "Application host port (1-65535): " APP_PORT_INPUT
   if [[ "$APP_PORT_INPUT" =~ ^[0-9]{1,5}$ ]] && (( APP_PORT_INPUT >= 1 && APP_PORT_INPUT <= 65535 )); then break; fi
   echo "Enter a valid TCP port between 1 and 65535."
 done
-while true; do
-  read -r -p "Admin username: " ADMIN_USERNAME_INPUT
-  if [[ "$ADMIN_USERNAME_INPUT" =~ ^[A-Za-z0-9._@-]{3,64}$ ]]; then break; fi
-  echo "Use 3-64 characters: letters, numbers, dot, underscore, @ or hyphen."
-done
-while true; do
-  read -r -s -p "Admin password (12-128 characters; no spaces): " ADMIN_PASSWORD_INPUT; echo
-  if [[ "$ADMIN_PASSWORD_INPUT" =~ ^[A-Za-z0-9!%+=,:._@-]{12,128}$ ]]; then
-    read -r -s -p "Confirm admin password: " ADMIN_PASSWORD_CONFIRM; echo
-    [[ "$ADMIN_PASSWORD_INPUT" == "$ADMIN_PASSWORD_CONFIRM" ]] && break
-    echo "Passwords do not match. Try again."
-  else
-    echo "Use 12-128 characters from A-Z, a-z, 0-9 and ! % + = , : . _ @ -."
-  fi
-done
-unset ADMIN_PASSWORD_CONFIRM
+ADMIN_USERNAME_INPUT="admin"
+ADMIN_PASSWORD_INPUT="admin"
 if command -v python3 >/dev/null 2>&1; then
   if ! APP_PORT_CHECK="$APP_PORT_INPUT" python3 -c 'import os,socket,sys; s=socket.socket(); s.bind(("0.0.0.0",int(os.environ["APP_PORT_CHECK"]))); s.close()' 2>/dev/null; then
     echo "Port $APP_PORT_INPUT is already in use. Choose another port; nothing has been installed." >&2; exit 1
@@ -99,9 +85,9 @@ for attempt in $(seq 1 40); do
       echo " FIRST-INSTALL ADMIN LOGIN"
       echo "============================================================"
       echo "Username: $(sed -n 's/^ADMIN_USERNAME=//p' .env | tail -n1)"
-      echo "Password: (not displayed; use the password entered during installation)"
+      echo "Password: admin"
       echo "Login URL: http://SERVER-IP:$PORT/"
-      echo "IMPORTANT: Store the password you entered securely."
+      echo "IMPORTANT: Change this default password immediately after signing in."
       echo "Credentials are stored in $INSTALL_DIR/.env (mode 600)."
       echo "============================================================"
     fi
