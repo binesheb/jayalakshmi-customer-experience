@@ -55,15 +55,11 @@ systemctl enable --now docker
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin installation failed."; exit 1; }
 
 if [[ -d "$INSTALL_DIR/.git" ]]; then
-  if [[ -n "${SUDO_USER:-}" ]] && command -v runuser >/dev/null; then
-    runuser -u "$SUDO_USER" -- git -C "$INSTALL_DIR" fetch origin
-    runuser -u "$SUDO_USER" -- git -C "$INSTALL_DIR" checkout "$BRANCH"
-    runuser -u "$SUDO_USER" -- git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
-  else
-    git -C "$INSTALL_DIR" fetch origin
-    git -C "$INSTALL_DIR" checkout "$BRANCH"
-    git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
-  fi
+  # Run Git as root consistently; do not switch to SUDO_USER.
+  # Switching users can trigger dubious-ownership errors on root-owned checkouts.
+  git -C "$INSTALL_DIR" fetch origin
+  git -C "$INSTALL_DIR" checkout "$BRANCH"
+  git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
 else
   mkdir -p "$(dirname "$INSTALL_DIR")"
   git clone --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
