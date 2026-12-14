@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import os
 import secrets
+import hashlib
+import hmac
+import re
 import sqlite3
 import uuid
 from datetime import datetime, timezone, timedelta
@@ -9,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
@@ -84,11 +87,47 @@ def init_db() -> None:
           showroom_id INTEGER NOT NULL REFERENCES showrooms(id),
           created_at TEXT NOT NULL
         );
-        CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+
+        CREATE TABLE IF NOT EXISTS departments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL UNIQUE,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS department_users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT NOT NULL UNIQUE,
+          display_name TEXT NOT NULL,
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL CHECK(role IN ('department_admin','department_user')),
+          department_id INTEGER NOT NULL REFERENCES departments(id),
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS casemgmt_sessions (
+          token_hash TEXT PRIMARY KEY,
+          user_id INTEGER NOT NULL REFERENCES department_users(id) ON DELETE CASCADE,
+          csrf_hash TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+\n        CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
         CREATE INDEX IF NOT EXISTS idx_events_showroom ON events(showroom);
         CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
         CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
         """)
+
+        feedback_columns = {row["name"] for row in conn.execute("PRAGMA table_info(feedback)").fetchall()}
+        if "department_id" not in feedback_columns:
+            conn.execute("ALTER TABLE feedback ADD COLUMN department_id INTEGER REFERENCES departments(id)")
+        default_dept = conn.execute("SELECT id FROM departments WHERE name='Customer Care'").fetchone()
+        if not default_dept:
+            cur = conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?)",
+                               ("Customer Care", datetime.now(timezone.utc).isoformat()))
+            default_department_id = cur.lastrowid
+        else:
+            default_department_id = default_dept["id"]
+        conn.execute("UPDATE feedback SET department_id=? WHERE department_id IS NULL", (default_department_id,))
         # Backward-compatible migration for existing SQLite databases.
         showroom_columns = {row["name"] for row in conn.execute("PRAGMA table_info(showrooms)").fetchall()}
         if "business_id" not in showroom_columns:
@@ -373,8 +412,191 @@ def update_case(reference: str, payload: CaseUpdate, _: str = Depends(admin)):
     return {"updated": True, "reference": reference, "status": payload.status}
 
 
-@app.get("/")
-def dashboard():
+
+class DepartmentCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+
+class DepartmentUserCreate(BaseModel):
+    username: str = Field(min_length=3, max_length=40, pattern="^[A-Za-z0-9._-]+$")
+    display_name: str = Field(min_length=2, max_length=100)
+    password: str = Field(min_length=12, max_length=128)
+    role: str = Field(pattern="^(department_admin|department_user)$")
+    department_id: int = Field(gt=0)
+
+class CasePortalLogin(BaseModel):
+    username: str = Field(min_length=3, max_length=40)
+    password: str = Field(min_length=1, max_length=128)
+
+class CasePortalUpdate(BaseModel):
+    status: str = Field(pattern="^(pending|assigned|in_progress|resolved)$")
+    assigned_to: str = Field(default="", max_length=120)
+    note: str = Field(default="", max_length=4000)
+
+def _password_hash(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310000)
+    return "pbkdf2_sha256$310000$" + salt.hex() + "$" + digest.hex()
+
+def _password_verify(password: str, encoded: str) -> bool:
+    try:
+        algorithm, rounds, salt_hex, digest_hex = encoded.split("$", 3)
+        if algorithm != "pbkdf2_sha256":
+            return False
+        actual = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt_hex), int(rounds))
+        return hmac.compare_digest(actual.hex(), digest_hex)
+    except Exception:
+        return False
+
+def _token_hash(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+def case_actor(request: Request):
+    token = request.cookies.get("jcx_session", "")
+    if not token:
+        raise HTTPException(401, "Please sign in.")
+    with db() as conn:
+        row = conn.execute(
+            "SELECT u.id,u.username,u.display_name,u.role,u.department_id,d.name AS department "
+            "FROM casemgmt_sessions s JOIN department_users u ON u.id=s.user_id "
+            "JOIN departments d ON d.id=u.department_id "
+            "WHERE s.token_hash=? AND s.expires_at>? AND u.active=1 AND d.active=1",
+            (_token_hash(token), datetime.now(timezone.utc).isoformat())
+        ).fetchone()
+    if not row:
+        raise HTTPException(401, "Session expired. Please sign in again.")
+    return dict(row)
+
+def require_csrf(request: Request, actor=Depends(case_actor)):
+    cookie_token = request.cookies.get("jcx_csrf", "")
+    header_token = request.headers.get("x-csrf-token", "")
+    if not cookie_token or not header_token or not secrets.compare_digest(cookie_token, header_token):
+        raise HTTPException(403, "Security token invalid. Refresh and try again.")
+    with db() as conn:
+        row = conn.execute("SELECT csrf_hash FROM casemgmt_sessions WHERE user_id=? AND token_hash=?",
+                           (actor["id"], _token_hash(request.cookies.get("jcx_session","")))).fetchone()
+    if not row or not secrets.compare_digest(row["csrf_hash"], _token_hash(header_token)):
+        raise HTTPException(403, "Security token invalid. Refresh and try again.")
+    return actor
+
+@app.post("/api/casemgmt/login")
+def casemgmt_login(payload: CasePortalLogin, response: Response):
+    with db() as conn:
+        row = conn.execute("SELECT id,password_hash,active FROM department_users WHERE username=?",
+                           (payload.username.strip(),)).fetchone()
+        if not row or not row["active"] or not _password_verify(payload.password, row["password_hash"]):
+            # Constant-cost verification for unknown usernames.
+            _password_verify(payload.password, _password_hash("not-the-password"))
+            raise HTTPException(401, "Invalid username or password.")
+        session_token = secrets.token_urlsafe(40)
+        csrf_token = secrets.token_urlsafe(32)
+        now = datetime.now(timezone.utc)
+        expires = now + timedelta(hours=8)
+        conn.execute("INSERT INTO casemgmt_sessions(token_hash,user_id,csrf_hash,expires_at,created_at) VALUES(?,?,?,?,?)",
+                     (_token_hash(session_token), row["id"], _token_hash(csrf_token), expires.isoformat(), now.isoformat()))
+    secure = os.getenv("CASEMGMT_COOKIE_SECURE", "true").lower() in {"1","true","yes"}
+    response.set_cookie("jcx_session", session_token, httponly=True, secure=secure, samesite="strict", max_age=28800, path="/")
+    response.set_cookie("jcx_csrf", csrf_token, httponly=False, secure=secure, samesite="strict", max_age=28800, path="/")
+    return {"authenticated": True}
+
+@app.post("/api/casemgmt/logout")
+def casemgmt_logout(request: Request, response: Response, actor=Depends(require_csrf)):
+    token = request.cookies.get("jcx_session", "")
+    with db() as conn:
+        conn.execute("DELETE FROM casemgmt_sessions WHERE token_hash=?", (_token_hash(token),))
+    response.delete_cookie("jcx_session", path="/")
+    response.delete_cookie("jcx_csrf", path="/")
+    return {"logged_out": True}
+
+@app.get("/api/casemgmt/me")
+def casemgmt_me(actor=Depends(case_actor)):
+    return {"user": actor}
+
+@app.get("/api/casemgmt/cases")
+def casemgmt_cases(request: Request, actor=Depends(case_actor),
+                   case_status: Optional[str]=None, limit: int=Query(200, ge=1, le=500)):
+    sql = ("SELECT f.reference,f.showroom,f.rating,f.message,f.customer_name,f.phone,f.status,"
+           "f.assigned_to,f.created_at,f.first_response_at,f.resolved_at,f.internal_note,"
+           "d.name AS department FROM feedback f LEFT JOIN departments d ON d.id=f.department_id "
+           "WHERE f.department_id=?")
+    args = [actor["department_id"]]
+    if actor["role"] == "department_user":
+        sql += " AND f.assigned_to=?"
+        args.append(actor["username"])
+    if case_status:
+        sql += " AND f.status=?"
+        args.append(case_status)
+    sql += " ORDER BY f.created_at DESC LIMIT ?"
+    args.append(limit)
+    with db() as conn:
+        rows = conn.execute(sql, args).fetchall()
+    return {"cases":[dict(x) for x in rows]}
+
+@app.patch("/api/casemgmt/cases/{reference}")
+def casemgmt_update_case(reference: str, payload: CasePortalUpdate, actor=Depends(require_csrf)):
+    now = datetime.now(timezone.utc).isoformat()
+    with db() as conn:
+        row = conn.execute("SELECT * FROM feedback WHERE reference=? AND department_id=?",
+                           (reference, actor["department_id"])).fetchone()
+        if not row:
+            raise HTTPException(404, "Case not found.")
+        if actor["role"] == "department_user" and row["assigned_to"] != actor["username"]:
+            raise HTTPException(403, "You can update only cases assigned to you.")
+        assignee = payload.assigned_to.strip() if actor["role"] == "department_admin" else actor["username"]
+        if actor["role"] == "department_admin" and assignee:
+            valid = conn.execute("SELECT 1 FROM department_users WHERE username=? AND department_id=? AND active=1",
+                                 (assignee, actor["department_id"])).fetchone()
+            if not valid:
+                raise HTTPException(422, "Select an active user in your department.")
+        first_response = row["first_response_at"]
+        if payload.status in {"assigned","in_progress","resolved"} and not first_response:
+            first_response = now
+        resolved_at = now if payload.status == "resolved" else None
+        conn.execute("UPDATE feedback SET status=?,assigned_to=?,internal_note=?,first_response_at=?,resolved_at=? WHERE reference=?",
+                     (payload.status, assignee, payload.note.strip() or row["internal_note"], first_response, resolved_at, reference))
+    return {"updated":True,"reference":reference,"status":payload.status}
+
+@app.get("/api/casemgmt/department-users")
+def casemgmt_department_users(actor=Depends(case_actor)):
+    with db() as conn:
+        rows = conn.execute("SELECT username,display_name,role FROM department_users WHERE department_id=? AND active=1 ORDER BY display_name",
+                            (actor["department_id"],)).fetchall()
+    return {"users":[dict(x) for x in rows]}
+
+@app.post("/api/admin/casemgmt/departments", status_code=201)
+def admin_create_department(payload: DepartmentCreate, _: str=Depends(admin)):
+    with db() as conn:
+        try:
+            cur=conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?)",
+                             (payload.name.strip(),datetime.now(timezone.utc).isoformat()))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409,"Department already exists.")
+    return {"created":True,"department_id":cur.lastrowid,"name":payload.name.strip()}
+
+@app.get("/api/admin/casemgmt/departments")
+def admin_list_departments(_: str=Depends(admin)):
+    with db() as conn:
+        rows=conn.execute("SELECT id,name,active FROM departments ORDER BY name").fetchall()
+    return {"departments":[dict(x) for x in rows]}
+
+@app.post("/api/admin/casemgmt/users", status_code=201)
+def admin_create_department_user(payload: DepartmentUserCreate, _: str=Depends(admin)):
+    with db() as conn:
+        dept=conn.execute("SELECT id FROM departments WHERE id=? AND active=1",(payload.department_id,)).fetchone()
+        if not dept:
+            raise HTTPException(404,"Active department not found.")
+        try:
+            cur=conn.execute("INSERT INTO department_users(username,display_name,password_hash,role,department_id,created_at) VALUES(?,?,?,?,?,?)",
+                             (payload.username.strip(),payload.display_name.strip(),_password_hash(payload.password),payload.role,payload.department_id,datetime.now(timezone.utc).isoformat()))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409,"Username already exists.")
+    return {"created":True,"user_id":cur.lastrowid,"username":payload.username.strip(),"role":payload.role}
+
+@app.get("/casemgmt")
+@app.get("/casemgmt/")
+def casemgmt_page():
+    return FileResponse(FRONTEND_DIR / "casemgmt.html")
+
+\n@app.get("/")\ndef dashboard():
     return FileResponse(FRONTEND_DIR / "admin.html")
 
 

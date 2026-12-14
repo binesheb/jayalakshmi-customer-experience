@@ -8,9 +8,10 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 - 1–5 star rating capture.
 - Ratings below 4 stars (1–3) immediately open WhatsApp Customer Care with the showroom and selected rating pre-filled. Ratings of 4–5 remain eligible to continue to the Google review link.
 - WhatsApp support remains available to every visitor through the Contact Customer Care link.
-- Customer feedback submission with optional name and phone.
+- Customer feedback submission with optional name and mandatory contact phone number.
 - SQLite persistence on a Docker named volume.
-- Admin dashboard protected by HTTP Basic authentication.
+- System admin dashboard protected by HTTP Basic authentication.
+- Separate department case portal at `/casemgmt` with individual accounts and role-based case access.
 - Case workflow: pending → assigned → in progress → resolved.
 - Showroom, campaign and QR attribution in event records.
 - Health endpoint and repeatable Ubuntu/Docker installer.
@@ -119,6 +120,40 @@ Copy `.env.example` to `.env` only if configuring manually. Set a unique strong 
 
 Business-facing settings are in `frontend/config.js`. Verify the Google review URL against the official Palarivattom Business Profile before launch. WhatsApp customer-care number is configured as `919745064646`.
 
+
+## Department case management
+
+Open `/casemgmt` for the separate department login and case workspace. It uses separate department accounts; the existing system-admin dashboard login remains unchanged.
+
+Roles:
+- **Department Admin:** can view all cases in their department, assign cases to active users in that department, update status and internal notes.
+- **Department User:** can view and update only cases assigned to their own username.
+- **System Admin:** uses the existing dashboard's HTTP Basic account and the protected `/api/admin/casemgmt/*` endpoints to create departments and department accounts.
+
+The first startup creates a **Customer Care** department and places existing unassigned feedback cases into it. No default department login or shared password is created. The system admin must provision named accounts.
+
+Create a department (system-admin HTTP Basic authentication):
+```bash
+curl -u 'ADMIN_USERNAME:ADMIN_PASSWORD' -H 'Content-Type: application/json' \
+  -d '{"name":"Customer Care"}' http://127.0.0.1:3004/api/admin/casemgmt/departments
+```
+
+List departments and note the returned `department_id`:
+```bash
+curl -u 'ADMIN_USERNAME:ADMIN_PASSWORD' http://127.0.0.1:3004/api/admin/casemgmt/departments
+```
+
+Create a department admin or user (use a unique username and a strong password of at least 12 characters):
+```bash
+curl -u 'ADMIN_USERNAME:ADMIN_PASSWORD' -H 'Content-Type: application/json' \
+  -d '{"username":"care.admin","display_name":"Customer Care Admin","password":"REPLACE_WITH_STRONG_PASSWORD","role":"department_admin","department_id":1}' \
+  http://127.0.0.1:3004/api/admin/casemgmt/users
+```
+
+For a regular department user, set `"role":"department_user"`. Passwords are stored as PBKDF2-HMAC-SHA256 hashes. Department portal sessions are random, server-side records with an eight-hour expiry; cookies are HttpOnly/SameSite=Strict and Secure by default. The portal expects HTTPS in production. For temporary local HTTP testing only, set `CASEMGMT_COOKIE_SECURE=false` in the service environment, then restore it to `true` before public deployment. Never expose the login over plain public HTTP.
+
+Case updates are scoped and checked on the server, not just hidden in the interface. Existing system-admin APIs remain separate and are not replaced by department credentials.
+
 ## API
 
 | Method | Endpoint | Access | Purpose |
@@ -128,7 +163,12 @@ Business-facing settings are in `frontend/config.js`. Verify the Google review U
 | POST | `/api/feedback` | Public | Submit a customer feedback case |
 | GET | `/api/admin/summary` | Admin | Event/rating/case summary |
 | GET | `/api/admin/cases` | Admin | List feedback cases |
-| PATCH | `/api/admin/cases/{reference}` | Admin | Assign/update case status |
+| PATCH | `/api/admin/cases/{reference}` | System Admin | Assign/update case status |
+| POST | `/api/casemgmt/login` | Public login | Create department session |
+| GET | `/api/casemgmt/cases` | Department account | List cases within role scope |
+| PATCH | `/api/casemgmt/cases/{reference}` | Department account + CSRF | Update an authorised case |
+| POST | `/api/admin/casemgmt/departments` | System Admin | Create department |
+| POST | `/api/admin/casemgmt/users` | System Admin | Create department account |
 
 Events: `page_view`, `rating_selected`, `google_review_click`, `whatsapp_support_click`, `feedback_submitted`.
 
@@ -150,7 +190,7 @@ Use a unique `qr` token per physical placement. For production use, place the ap
 
 ## Data and privacy
 
-Customer name and phone are optional. Feedback message is required. Do not collect unnecessary sensitive personal information. Restrict dashboard access to authorised staff, establish a retention policy, and back up the database securely. The initial release does not yet include staff roles, audit history, bulk export, automated notifications or consent/retention management.
+Customer name is optional. A valid contact phone number and feedback message are required. Do not collect unnecessary sensitive personal information. Restrict dashboard access to authorised staff, establish a retention policy, and back up the database securely. The case portal includes department-admin and department-user roles. Detailed immutable audit history, bulk export, automated notifications and consent/retention management are not yet included.
 
 ## Production-readiness notes
 
