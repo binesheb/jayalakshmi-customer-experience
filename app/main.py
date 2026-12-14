@@ -325,6 +325,17 @@ def list_admin_notifications(_: str = Depends(admin), after_id: int = Query(0, g
     return {"notifications": [dict(row) for row in rows], "unread": unread, "latest_id": latest}
 
 
+@app.post("/api/admin/notifications/test")
+def create_test_notification(_: str = Depends(admin)):
+    now = datetime.now(timezone.utc).isoformat()
+    with db() as conn:
+        cur = conn.execute(
+            "INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?)",
+            ("test", "Test notification", "Your admin toast notifications are working.", "", "", now),
+        )
+    return {"created": True, "id": cur.lastrowid}
+
+
 @app.post("/api/admin/notifications/read")
 def mark_admin_notifications_read(_: str = Depends(admin)):
     with db() as conn:
