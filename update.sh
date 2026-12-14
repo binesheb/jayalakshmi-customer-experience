@@ -4,7 +4,13 @@
 set -Eeuo pipefail
 
 REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
-INSTALL_DIR="${INSTALL_DIR:-/mnt/storage/appdata/jayalakshmi-customer-experience}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+if [[ -d "$SCRIPT_DIR/.git" ]]; then
+  DEFAULT_INSTALL_DIR="$SCRIPT_DIR"
+else
+  DEFAULT_INSTALL_DIR="/mnt/storage/appdata/jayalakshmi-customer-experience"
+fi
+INSTALL_DIR="${INSTALL_DIR:-$DEFAULT_INSTALL_DIR}"
 BRANCH="${UPDATE_BRANCH:-main}"
 HEALTH_PATH="/api/health"
 HEALTH_ATTEMPTS="${HEALTH_ATTEMPTS:-40}"
@@ -30,7 +36,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || die "Unable to ident
 [[ "$REPO_ROOT" == "$INSTALL_DIR" ]] || die "Repository root mismatch: expected $INSTALL_DIR, found $REPO_ROOT."
 
 [[ -f docker-compose.yml ]] || die "docker-compose.yml is missing."
-[[ -f .env ]] || die ".env is missing. Refusing to recreate configuration; restore it before updating."
+[[ -f .env ]] || die ".env is missing in $INSTALL_DIR. No files or containers were changed. Restore the existing .env or run install.sh from this repository directory to initialise configuration."
 [[ -f Dockerfile ]] || die "Dockerfile is missing."
 
 LOCK_FILE="/tmp/jayalakshmi-customer-experience-update.lock"
