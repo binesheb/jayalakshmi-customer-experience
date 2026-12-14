@@ -434,11 +434,11 @@ async def upload_branding(asset: str, file: UploadFile = File(...), _: str = Dep
     if asset not in {"logo", "favicon"}:
         raise HTTPException(404, "Unknown branding asset.")
     allowed = {
-        "image/png": (".png", b"\\x89PNG\\r\\n\\x1a\\n"),
-        "image/jpeg": (".jpg", b"\\xff\\xd8\\xff"),
+        "image/png": (".png", b"\x89PNG\\r\\n\\x1a\\n"),
+        "image/jpeg": (".jpg", b"\xff\\xd8\xff"),
         "image/webp": (".webp", b"RIFF"),
-        "image/x-icon": (".ico", b"\\x00\\x00\\x01\\x00"),
-        "image/vnd.microsoft.icon": (".ico", b"\\x00\\x00\\x01\\x00"),
+        "image/x-icon": (".ico", b"\x00\x00\\x01\x00"),
+        "image/vnd.microsoft.icon": (".ico", b"\x00\x00\\x01\x00"),
     }
     spec = allowed.get(file.content_type or "")
     if not spec or (asset == "favicon" and spec[0] not in {".png", ".ico"}) or (asset == "logo" and spec[0] == ".ico"):
