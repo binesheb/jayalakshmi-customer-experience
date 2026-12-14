@@ -96,11 +96,14 @@ set_env_value APP_PORT "$APP_PORT_INPUT"
 set_default_if_missing PUBLIC_BASE_URL "${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}"
 set_default_if_missing ADMIN_USERNAME admin
 if ! grep -q "^ADMIN_PASSWORD=" .env; then
-  GENERATED_ADMIN_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \\n')"
-  printf 'ADMIN_PASSWORD=%s\\n' "$GENERATED_ADMIN_PASSWORD" >> .env
+  GENERATED_ADMIN_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+  printf 'ADMIN_PASSWORD=%s\n' "$GENERATED_ADMIN_PASSWORD" >> .env
   ADMIN_PASSWORD_GENERATED="true"
 fi
-if grep -q '^ADMIN_PASSWORD=admin "${APP_TIMEZONE:-Asia/Kolkata}"
+if grep -q '^ADMIN_PASSWORD=admin$' .env; then
+  die "Legacy default ADMIN_PASSWORD=admin detected. Rotate the existing administrator password through the dashboard, then update .env with the new value before deployment. No containers were restarted."
+fi
+set_default_if_missing APP_TIMEZONE "\${APP_TIMEZONE:-Asia/Kolkata}"
 chmod 600 .env
 
 # Port check after packages are installed and before starting containers.
