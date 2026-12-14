@@ -19,6 +19,11 @@ echo "PASS administrator authentication"
 curl --silent --show-error --fail "$BASE_URL/api/branding" | grep -q '"logo_url":null'
 echo "PASS public branding configuration"
 
+python -c 'import base64; open("/tmp/jcx-logo.png","wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII="))'
+curl --silent --show-error --fail --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" -F "file=@/tmp/jcx-logo.png;type=image/png" "$BASE_URL/api/admin/branding/logo" | grep -q '"uploaded":true'
+curl --silent --show-error --fail "$BASE_URL/branding/logo.png" -o /dev/null
+echo "PASS authenticated logo upload and public asset serving"
+
 curl --silent --show-error --fail --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" -X POST "$BASE_URL/api/admin/notifications/test" | grep -q '"created":true'
 curl --silent --show-error --fail --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" "$BASE_URL/api/admin/notifications?limit=5" | grep -q '"Test notification"'
 echo "PASS admin notification creation and retrieval"
