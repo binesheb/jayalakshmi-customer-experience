@@ -31,12 +31,12 @@ Customer route: `/palarivattom` (and corresponding route for each slug). Dashboa
 
 ## Showroom administration
 
-Sign in to the admin dashboard at `http://cloud.jayalakshmi.in/`. Under **Showroom management**, enter a showroom name, a unique short code, and (optionally) its customer-care response promise. The code is normalised to uppercase and becomes the lowercase customer URL path. For example:
+Sign in to the admin dashboard at `https://feedback.jayalakshmi.in/`. Under **Showroom management**, enter a showroom name, a unique short code, and (optionally) its customer-care response promise. The code is normalised to uppercase and becomes the lowercase customer URL path. For example:
 
-- Palarivattom / `PVM` → `http://cloud.jayalakshmi.in/pvm`
-- Kochi / `COK` → `http://cloud.jayalakshmi.in/cok`
+- Palarivattom / `PVM` → `https://feedback.jayalakshmi.in/pvm`
+- Kochi / `COK` → `https://feedback.jayalakshmi.in/cok`
 
-The dashboard lists configured showrooms with their customer URL and QR-code link. Only real, active showroom records are published; unknown showroom paths return 404. The mistakenly added `MG-ROAD` / `mg-road` Ernakulam entry is removed automatically on startup. Historical feedback and analytics rows are retained. Showroom records are stored in the existing SQLite database volume, so application updates do not remove valid records. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
+The dashboard lists configured showrooms with their customer URL and QR-code link. The production public base URL is configured by `PUBLIC_BASE_URL` (default `https://feedback.jayalakshmi.in`). The administrator dashboard is at `/`, department case management is at `/casemgmt`, and each customer-facing showroom page is at `/{showroom-slug}`. Only real, active showroom records are published; unknown showroom paths return 404. The mistakenly added `MG-ROAD` / `mg-road` Ernakulam entry is removed automatically on startup. Historical feedback and analytics rows are retained. Showroom records are stored in the existing SQLite database volume, so application updates do not remove valid records. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
 
 ## Install on Ubuntu
 
@@ -158,7 +158,7 @@ Events: `page_view`, `rating_selected`, `google_review_click`, `whatsapp_support
 Example QR URL:
 
 ```
-https://reviews.jayalakshmi.in:3004/palarivattom?source=qr&campaign=counter-card&qr=pvm-counter-01
+https://feedback.jayalakshmi.in/palarivattom?source=qr&campaign=counter-card&qr=pvm-counter-01
 ```
 
 Use a unique `qr` token per physical placement. For production use, place the app behind HTTPS and preferably publish on standard HTTPS port 443 (for example `https://reviews.jayalakshmi.in/palarivattom`).
