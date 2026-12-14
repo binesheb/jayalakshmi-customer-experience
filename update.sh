@@ -107,7 +107,9 @@ log "Update completed successfully."
 echo "Previous commit: $CURRENT_COMMIT"
 echo "Current commit:  $UPDATED_COMMIT"
 echo "Service:         jayalakshmi-customer-experience"
-echo "Dashboard:       http://SERVER-IP:$APP_PORT/"
+echo "Admin dashboard: https://feedback.jayalakshmi.in/"
+echo "Department portal: https://feedback.jayalakshmi.in/casemgmt"
+echo "Customer portal: https://feedback.jayalakshmi.in/pvm"
 echo "Health:          http://SERVER-IP:$APP_PORT$HEALTH_PATH"
 echo
 docker compose ps
