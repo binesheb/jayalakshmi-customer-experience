@@ -37,3 +37,15 @@ Scope: code and installer review of the default branch. Findings are evidence-ba
 ## Review limitations
 
 The installer, application startup/database initialization, selected public endpoints, and installation guide were inspected. The complete application, every route, dependencies, CI workflows, live proxy configuration, and production runtime were not exhaustively tested. No live system changes were made.
+
+
+## CX-SEC-003 — High — application service port is published on all host interfaces
+- **Status:** OPEN — live network exposure requires host verification.
+- **Confidence:** High for Compose declaration; actual reachability NOT ASSESSED.
+- **Affected path:** `docker-compose.yml`, application service `ports`.
+- **Evidence:** Compose publishes the application port without a loopback host-IP restriction or a reverse-proxy-only boundary in this file. The README describes a production public URL. The current firewall and reverse-proxy configuration were not inspected.
+- **Impact:** Direct access to the application service may bypass intended reverse-proxy TLS, security headers, request limits and access logging. This increases exposure of the public feedback and administrative application surface.
+- **Mapping:** CWE-668, CWE-923; OWASP ASVS V9 Communications and V13 API/Web Service.
+- **Remediation:** Bind the application service to loopback when only a reverse proxy should reach it, or document and enforce an explicit trusted ingress boundary. Verify host firewall, TLS termination, proxy forwarding and allowed origins. Do not block legitimate public customer feedback.
+- **Verification:** external direct-port access is denied; approved HTTPS ingress works; TLS, host firewall and proxy headers are verified on the actual deployment; public feedback abuse controls remain effective.
+- **Residual risk:** Live host firewall and production reachability remain NOT ASSESSED.
