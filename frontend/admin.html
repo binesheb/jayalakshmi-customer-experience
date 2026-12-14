@@ -61,7 +61,8 @@ input,select{width:100%;border:1px solid #ddd5d8;border-radius:8px;padding:11px 
 <div class="section-head" style="margin-top:18px"><div><h3 style="font-size:14px;margin:0">Created staff accounts</h3><p class="muted">Accounts are provisioned only by an authenticated system administrator.</p></div></div>
 <div id="department-user-list" class="muted">Loading department accounts…</div>
 </section>
-\n<section class="panel"><div class="section-head"><div><h2>Customer feedback cases</h2><p class="muted">Review concerns, assign an owner and keep each case moving towards resolution.</p></div><span class="section-tag">Case management</span></div><div id="cases">Loading feedback cases…</div></section>
+
+<section class="panel"><div class="section-head"><div><h2>Customer feedback cases</h2><p class="muted">Review concerns, assign an owner and keep each case moving towards resolution.</p></div><span class="section-tag">Case management</span></div><div id="cases">Loading feedback cases…</div></section>
 <p class="footer-note">Jayalakshmi Silks · Customer Experience Operations. A WhatsApp click or Google review click is not counted as a submitted feedback case.</p>
 </section></main>
 <script>
@@ -108,7 +109,8 @@ async function loadDepartmentAdmin(){
 }
 $("department-form").onsubmit=async e=>{e.preventDefault();$("department-status").textContent="Creating department…";try{const result=await api("/api/admin/casemgmt/departments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("department-name").value.trim()})});$("department-status").textContent="Created "+result.name+"."; $("department-name").value="";await loadDepartmentAdmin();}catch(err){$("department-status").textContent=err.message;}};
 $("department-user-form").onsubmit=async e=>{e.preventDefault();$("staff-status").textContent="Creating account…";try{const result=await api("/api/admin/casemgmt/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("staff-username").value.trim(),display_name:$("staff-display").value.trim(),password:$("staff-password").value,role:$("staff-role").value,department_id:Number($("staff-department").value)})});$("staff-status").textContent="Account "+result.username+" created. Share the initial password securely with the staff member."; $("staff-display").value="";$("staff-username").value="";$("staff-password").value="";await loadDepartmentAdmin();}catch(err){$("staff-status").textContent=err.message;}};
-\nfunction renderSummary(s){
+
+function renderSummary(s){
  const ev=Object.fromEntries(s.events.map(x=>[x.event_name,x.total]));const vals=[
  ["Portal visits",ev.page_view||0,"Customer page views in selected period"],
  ["Ratings selected",ev.rating_selected||0,"Star ratings submitted on the portal"],
