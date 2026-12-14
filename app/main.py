@@ -7,12 +7,13 @@ import hmac
 import re
 import sqlite3
 import uuid
+import json
 from datetime import datetime, timezone, timedelta
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, UploadFile, File, status
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
@@ -24,6 +25,7 @@ DB_PATH = os.getenv("DATABASE_PATH", str(BASE_DIR / "data" / "customer-experienc
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://feedback.jayalakshmi.in").rstrip("/")
 ADMIN_USER = os.getenv("ADMIN_USERNAME", "admin")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
+BRANDING_DIR = Path(os.getenv("BRANDING_PATH", str(Path(DB_PATH).parent / "branding")))
 security = HTTPBasic()
 app = FastAPI(title="Jayalakshmi Silks Customer Experience API", version="1.0.0")
 
@@ -400,6 +402,48 @@ def update_showroom(showroom_id: int, payload: ShowroomUpdate, _: str = Depends(
                 raise HTTPException(409, "That short code is already in use.")
         updated = conn.execute("SELECT id,name,code,slug,business_id,response_promise,active FROM showrooms WHERE id=?", (showroom_id,)).fetchone()
     return {"updated": True, "showroom": {**dict(updated), "url": f"{PUBLIC_BASE_URL}/{updated['slug']}"}}
+
+
+def _branding_payload():
+    result = {"logo_url": None, "favicon_url": None}
+    for asset in ("logo", "favicon"):
+        matches = sorted(BRANDING_DIR.glob(asset + ".*")) if BRANDING_DIR.exists() else []
+        if matches:
+            result[asset + "_url"] = "/branding/" + matches[0].name
+    return result
+
+
+@app.get("/api/branding")
+def get_branding():
+    return _branding_payload()
+
+
+@app.post("/api/admin/branding/{asset}")
+async def upload_branding(asset: str, file: UploadFile = File(...), _: str = Depends(admin)):
+    if asset not in {"logo", "favicon"}:
+        raise HTTPException(404, "Unknown branding asset.")
+    allowed = {
+        "image/png": (".png", b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/jpeg": (".jpg", b"\\xff\\xd8\\xff"),
+        "image/webp": (".webp", b"RIFF"),
+        "image/x-icon": (".ico", b"\\x00\\x00\\x01\\x00"),
+        "image/vnd.microsoft.icon": (".ico", b"\\x00\\x00\\x01\\x00"),
+    }
+    spec = allowed.get(file.content_type or "")
+    if not spec or (asset == "favicon" and spec[0] not in {".png", ".ico"}) or (asset == "logo" and spec[0] == ".ico"):
+        raise HTTPException(415, "Use PNG, JPG or WebP for the company logo; PNG or ICO for the favicon.")
+    data = await file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Image must be 5 MB or smaller.")
+    signature = spec[1]
+    if not data.startswith(signature) or (spec[0] == ".webp" and data[8:12] != b"WEBP"):
+        raise HTTPException(415, "The uploaded file does not match its image format.")
+    BRANDING_DIR.mkdir(parents=True, exist_ok=True)
+    for old in BRANDING_DIR.glob(asset + ".*"):
+        old.unlink()
+    target = BRANDING_DIR / (asset + spec[0])
+    target.write_bytes(data)
+    return {"uploaded": True, "asset": asset, **_branding_payload()}
 
 
 @app.get("/api/health")
@@ -831,4 +875,4 @@ def customer_page(showroom_slug: str):
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")\nBRANDING_DIR.mkdir(parents=True, exist_ok=True)\napp.mount("/branding", StaticFiles(directory=BRANDING_DIR), name="branding")
