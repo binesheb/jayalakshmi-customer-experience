@@ -11,6 +11,7 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 - Customer feedback submission with optional name and mandatory contact phone number.
 - SQLite persistence on a Docker named volume.
 - System admin dashboard protected by HTTP Basic authentication.
+- Initial system administrator login: username `admin`, password `admin`. Change it immediately after first login using the **Administrator account** panel in the dashboard.
 - Separate department case portal at `/casemgmt` with individual accounts and role-based case access.
 - Case workflow: pending → assigned → in progress → resolved.
 - Showroom, campaign and QR attribution in event records.
