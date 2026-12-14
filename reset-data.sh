@@ -71,6 +71,14 @@ docker compose stop customer-experience
 docker compose rm -f customer-experience
 
 log "Removing only the validated application data volume: $VOLUME_NAME"
+# Generate a new one-time administrator password for the clean database.
+NEW_ADMIN_PASSWORD="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+TMP_ENV="$(mktemp)"
+awk -v value="$NEW_ADMIN_PASSWORD" 'BEGIN { FS=OFS="=" } $1=="ADMIN_PASSWORD" { print "ADMIN_PASSWORD=" value; found=1; next } { print } END { if (!found) print "ADMIN_PASSWORD=" value }' .env > "$TMP_ENV"
+cat "$TMP_ENV" > .env
+rm -f "$TMP_ENV"
+chmod 600 .env
+
 docker volume rm "$VOLUME_NAME"
 
 log "Recreating a clean application database ..."
@@ -89,8 +97,9 @@ fi
 
 log "RESET COMPLETE"
 echo "Dashboard:        https://feedback.jayalakshmi.in/"
-echo "Fresh admin seed: admin / admin"
-echo "Change password immediately after first login."
+echo "Fresh admin username: admin"
+echo "Fresh admin password: $NEW_ADMIN_PASSWORD"
+echo "Store this password in an approved password manager now."
 echo "Pre-reset database backup: $BACKUP_FILE"
 echo "Only the validated Customer Experience /data volume was deleted."
 docker compose ps
