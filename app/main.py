@@ -655,8 +655,12 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
 
 @app.get("/api/admin/cases")
 def admin_cases(_: str = Depends(admin), case_status: Optional[str] = None, showroom: Optional[str] = None, limit: int = Query(100, ge=1, le=500)):
-    sql = "SELECT f.*, COALESCE(s.name,f.showroom) AS showroom_name FROM feedback f "
-    "LEFT JOIN showrooms s ON s.slug=f.showroom WHERE 1=1"
+    sql = (
+        "SELECT f.*, COALESCE(s.name,f.showroom) AS showroom_name "
+        "FROM feedback f "
+        "LEFT JOIN showrooms s ON s.slug=f.showroom "
+        "WHERE 1=1"
+    )
     args: list = []
     if case_status:
         sql += " AND status = ?"; args.append(case_status)
