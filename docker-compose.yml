@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     environment:
       APP_NAME: Jayalakshmi Silks Customer Experience
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}
       DATABASE_PATH: /data/customer-experience.db
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
