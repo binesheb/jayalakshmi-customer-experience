@@ -80,3 +80,16 @@ Documentation-only changes may proceed. Production, credentials, customer/employ
 | Date | Result |
 |---|---|
 | 2026-12-14 | Canonical roadmap baseline created; project-specific status NOT ASSESSED pending evidence-based review |
+
+
+## 12. Known security findings — linked remediation register
+
+Findings below are carried forward from code/configuration review. They remain open pending implementation and test evidence. See [security remediation detail](SECURITY-REMEDIATION-ROADMAP.md).
+
+| ID | Severity | Finding | Required verification | Status |
+|---|---|---|---|---|
+| CX-SEC-001 | High | Fresh-install administrator uses predictable `admin/admin` fallback. | CSPRNG-generated unique secret, mode-600 credential file, no secret in logs/images/Git, fail-closed missing-secret test, forced password change. | OPEN |
+| CX-SEC-002 | High | Docker app port is published beyond loopback in the reviewed compose configuration. | Restrict to loopback/private interface; verify reverse proxy path and external port scan. | OPEN |
+| CX-SEC-003 | Medium | Public event/feedback APIs can create event rows and admin notifications without authentication. | Rate limits, payload limits, abuse monitoring, bounded retention and legitimate-feedback regression tests. | OPEN |
+
+Preserve existing production credentials and data during remediation. Do not mark the current production account compromised based only on fresh-install defaults.
