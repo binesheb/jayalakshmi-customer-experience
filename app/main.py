@@ -688,8 +688,10 @@ def admin_reset_department_user_password(user_id: int, payload: DepartmentUserPa
         conn.execute("DELETE FROM casemgmt_sessions WHERE user_id=?", (user_id,))
     return {"updated": True, "password_reset": True, "sessions_revoked": True}
 
-@app.get("/casemgmt")
-@app.get("/casemgmt/")
+@app.get("/userlogin")
+@app.get("/userlogin/")
+@app.get("/casemgmt")  # Backward-compatible legacy URL
+@app.get("/casemgmt/")  # Backward-compatible legacy URL
 def casemgmt_page():
     return FileResponse(FRONTEND_DIR / "casemgmt.html")
 
