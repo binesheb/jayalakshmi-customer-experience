@@ -175,6 +175,23 @@ def init_db() -> None:
         conn.execute("UPDATE feedback SET department_id=? WHERE department_id IS NULL", (default_department_id,))
         # Backward-compatible migration for existing SQLite databases.
         showroom_columns = {row["name"] for row in conn.execute("PRAGMA table_info(showrooms)").fetchall()}
+        # Older installations may have a showrooms table without the
+        # canonical display-name column. Add it in place and preserve any
+        # legacy display-name field where available.
+        if "name" not in showroom_columns:
+            conn.execute("ALTER TABLE showrooms ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+            legacy_name_column = next(
+                (column for column in ("showroom_name", "display_name", "branch_name", "title")
+                 if column in showroom_columns),
+                None,
+            )
+            if legacy_name_column:
+                conn.execute(
+                    f'UPDATE showrooms SET name=COALESCE(NULLIF(TRIM("{legacy_name_column}"), ""), code, slug)'
+                )
+            else:
+                conn.execute("UPDATE showrooms SET name=COALESCE(NULLIF(TRIM(code), ''), slug)")
+            showroom_columns.add("name")
         if "business_id" not in showroom_columns:
             conn.execute("ALTER TABLE showrooms ADD COLUMN business_id TEXT NOT NULL DEFAULT ''")
 
