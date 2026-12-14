@@ -886,4 +886,6 @@ def customer_page(showroom_slug: str):
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
-app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")\nBRANDING_DIR.mkdir(parents=True, exist_ok=True)\napp.mount("/branding", StaticFiles(directory=BRANDING_DIR), name="branding")
+app.mount("/static", StaticFiles(directory=FRONTEND_DIR), name="static")
+BRANDING_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/branding", StaticFiles(directory=BRANDING_DIR), name="branding")
