@@ -15,7 +15,7 @@ BRANCH="${INSTALL_BRANCH:-main}"
 ADMIN_PASSWORD_INPUT="${ADMIN_PASSWORD:-}"
 unset ADMIN_PASSWORD
 if [[ -n "$ADMIN_PASSWORD_INPUT" && ! "$ADMIN_PASSWORD_INPUT" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
-  printf "ERROR: Explicit ADMIN_PASSWORD must be at least 16 characters and use only letters, digits, _ or -.\\n" >&2
+  printf '%s\n' "ERROR: Explicit ADMIN_PASSWORD must be at least 16 characters and use only letters, digits, _ or -." >&2
   exit 1
 fi
 
