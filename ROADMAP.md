@@ -61,4 +61,4 @@ Remediation on this branch:
 - CI must rerun `pip-audit` and the full regression suite before this item can be marked VERIFIED.
 
 
-CI evidence: https://github.com/binesheb/jayalakshmi-customer-experience/actions/runs/49338033990 — compile, shell syntax, pip-audit, and administrator-bootstrap regression tests all passed. The separate Build and validate workflow also passed Compose validation, API smoke tests, and Docker image build (https://github.com/binesheb/jayalakshmi-customer-experience/actions/runs/49338034065). Production install and destructive-reset rehearsals remain open.
+CI evidence: https://github.com/binesheb/jayalakshmi-customer-experience/actions/runs/49338704463 — compile, shell syntax, pip-audit, and administrator-bootstrap regression tests all passed. The separate Build and validate workflow also passed Compose validation, API smoke tests, and Docker image build (https://github.com/binesheb/jayalakshmi-customer-experience/actions/runs/49338704518). Production install and destructive-reset rehearsals remain open.
