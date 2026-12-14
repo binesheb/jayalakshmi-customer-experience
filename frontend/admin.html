@@ -113,8 +113,8 @@ async function loadDepartmentAdmin(){
   const username=prompt("Login username:",user.username);if(username===null)return;
   const role=prompt("Role: department_admin or department_user",user.role);if(role===null)return;
   if(!["department_admin","department_user"].includes(role.trim())){alert("Enter department_admin or department_user.");return;}
-  const deptChoices=departments.filter(d=>d.active).map(d=>d.id+" = "+d.name).join("\\n");
-  const departmentChoice=prompt("Enter department ID from this list:\\n"+deptChoices,String(user.department_id));if(departmentChoice===null)return;
+  const deptChoices=departments.filter(d=>d.active).map(d=>d.id+" = "+d.name).join(" | ");
+  const departmentChoice=prompt("Enter department ID from this list: "+deptChoices,String(user.department_id));if(departmentChoice===null)return;
   const departmentId=Number(departmentChoice);if(!departments.some(d=>d.id===departmentId&&d.active)){alert("Choose a valid active department ID.");return;}
   const active=confirm("Keep this account active? Choose Cancel to disable it.");
   try{await api("/api/admin/casemgmt/users/"+user.id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({display_name:displayName.trim(),username:username.trim(),role:role.trim(),department_id:departmentId,active})});$("staff-status").textContent="Account updated. The user must sign in again.";await loadDepartmentAdmin();}
