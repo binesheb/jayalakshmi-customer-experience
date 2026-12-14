@@ -40,43 +40,39 @@ The dashboard lists configured showrooms with their customer URL and QR-code lin
 
 ## Install on Ubuntu
 
-This repository is private. First make sure the server has authenticated GitHub access to `binesheb/jayalakshmi-customer-experience` (for example, deploy key or an approved Git credential helper). Do not put a personal access token in the clone URL, shell history, repository, or `.env`.
+The first installation starts with system administrator credentials `admin` / `admin`. Credentials are seeded into SQLite only when the database is first created. After first login, change them in the **Administrator account** panel; the password is stored as a PBKDF2 hash.
 
-Then run from a server shell:
-
-```bash
-git clone git@github.com:binesheb/jayalakshmi-customer-experience.git
-cd jayalakshmi-customer-experience
-sudo INSTALL_DIR="$PWD" bash install.sh
-```
-
-The installer:
-1. Installs Docker Engine and the Compose plugin if missing.
-2. Uses the directory containing `install.sh` when it is already a Git checkout; otherwise defaults to `/mnt/storage/appdata/jayalakshmi-customer-experience`.
-3. **Prompts you to enter the host port, admin username, and admin password twice for confirmation.** The password input is hidden while typing.
-4. Validates the port range and checks whether the port is already occupied before installing or starting the application.
-5. Writes the values to `.env` with file mode `600`; it does not invent a port, username, or password.
-6. Builds and starts the service, waits for the health endpoint, and prints the dashboard URL. The password is not printed; use the password you entered.
-
-The admin username must be 3-64 characters using letters, numbers, dot, underscore, `@` or hyphen. The password must be 12-128 characters using letters, numbers, and `! % + = , : . _ @ -` (no spaces).
-
-For an installation in the intended directory, run:
+Run from the repository directory:
 
 ```bash
 cd /mnt/storage/appdata/jayalakshmi-customer-experience
-sudo INSTALL_DIR="$PWD" bash install.sh
+sudo bash install.sh
 ```
-## Admin access
+
+The installer installs Docker if required, prompts for the host port, writes the port and initial administrator defaults to a protected `.env` file, builds the service, and waits for the health endpoint.
+
+**Important:** Re-running the installer does not reset credentials already stored in an existing database. Changing `.env` cannot override the administrator account in SQLite. Use the explicit reset procedure below only when you intend to erase all customer and operational data.
+
+## First login and changing the administrator password
 
 - Dashboard: `http://SERVER-IP:YOUR-CHOSEN-PORT/`
-- Username and password: the values entered during installation.
-- Credentials are stored in `.env` with file mode 600. The installer does not display the password.
+- Initial username: `admin`
+- Initial password: `admin`
+- Sign in, then use **Administrator account** to set a new username and password of at least 12 characters.
+- Sign out and verify that the new credentials work.
+- Do not expose the default credentials over a public, unencrypted connection.
 
-Change the credentials by rerunning the installer and entering the new values, then recreate the service:
+## Full data reset (DESTRUCTIVE)
+
+Only use this when intentionally starting over and permanently deleting all feedback, analytics, showroom configuration, administrator credentials, departments and staff accounts.
 
 ```bash
-sudo docker compose up -d --force-recreate
+cd /mnt/storage/appdata/jayalakshmi-customer-experience
+sudo bash reset-data.sh
 ```
+
+The script requires the exact confirmation phrase `RESET-ALL-CUSTOMER-DATA`. It deletes only volumes declared by this Compose project, recreates the application, waits for health, and verifies that `admin/admin` is accepted by the administrator API. It retains the Git repository and `.env` port configuration. The reset is irreversible; export anything that must be retained first.
+
 ## Update safely
 
 The installer and updater both use the directory containing their script when it is a Git checkout. From the repository directory, run:
