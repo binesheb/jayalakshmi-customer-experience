@@ -47,3 +47,15 @@ Changes in this branch:
 ## Out of scope for this branch
 
 This branch does not certify the entire application, production host, Mailcow reverse proxy, network perimeter, third-party dependencies, or GitHub account security. Those require separate verification.
+
+
+## Dependency audit finding — 2026-12-14
+
+| ID | Severity | Finding | Evidence | Status |
+|---|---|---|---|---|
+| CX-011 | P1 | Vulnerable pinned web dependencies | CI run 21 `pip-audit` identified 26 advisory records affecting `python-multipart 0.0.20` and transitive `starlette 0.46.2` (from `fastapi 0.115.12`). | Updated on review branch; re-audit pending |
+
+Remediation on this branch:
+- `fastapi` upgraded to 0.168.0.
+- `python-multipart` upgraded to 0.0.34.
+- CI must rerun `pip-audit` and the full regression suite before this item can be marked VERIFIED.
