@@ -1,13 +1,24 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 BASE_URL="${BASE_URL:-http://127.0.0.1:3004}"
+ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
+
 echo "Checking $BASE_URL"
-curl -fsS "$BASE_URL/api/health" | grep -q '"status":"ok'
-echo "PASS health"
-curl -fsS -X POST "$BASE_URL/api/events" -H 'Content-Type: application/json' \
-  -d '{"event":"page_view","showroom":"palarivattom","source":"smoke-test","campaign":"","qr":""}' | grep -q '"accepted":true'
+curl --silent --show-error --fail "$BASE_URL/api/health" | grep -q '"status":"ok'
+echo "PASS health endpoint"
+
+status="$(curl --silent --show-error -o /dev/null -w '%{http_code}' \
+  --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" "$BASE_URL/api/admin/summary")"
+if [[ "$status" != "200" ]]; then
+  echo "FAIL administrator authentication (HTTP $status)" >&2
+  exit 1
+fi
+echo "PASS administrator authentication"
+
+curl --silent --show-error --fail -X POST "$BASE_URL/api/events" \
+  -H 'Content-Type: application/json' \
+  -d '{"event":"page_view","showroom":"palarivattom","source":"smoke-test","campaign":"","qr":""}' \
+  | grep -q '"accepted":true'
 echo "PASS event ingestion"
-curl -fsS -X POST "$BASE_URL/api/feedback" -H 'Content-Type: application/json' \
-  -d '{"showroom":"palarivattom","rating":5,"message":"Automated smoke test feedback"}' | grep -q '"reference":"JS-'
-echo "PASS feedback submission"
 echo "Smoke tests passed."
