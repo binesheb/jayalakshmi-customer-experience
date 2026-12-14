@@ -155,11 +155,17 @@ def init_db() -> None:
                      (datetime.now(timezone.utc).isoformat(),))
         existing_admin = conn.execute("SELECT id FROM admin_credentials WHERE id=1").fetchone()
         if not existing_admin:
+            if not ADMIN_PASSWORD or ADMIN_PASSWORD == "admin":
+                raise RuntimeError(
+                    "Secure first-run administrator bootstrap is required. "
+                    "Set a unique ADMIN_PASSWORD (at least 16 characters) before initializing a new database."
+                )
+            if len(ADMIN_PASSWORD) < 16:
+                raise RuntimeError("ADMIN_PASSWORD must contain at least 16 characters for first-run bootstrap.")
             initial_username = ADMIN_USER or "admin"
-            initial_password = ADMIN_PASSWORD or "admin"
             conn.execute(
                 "INSERT INTO admin_credentials(id,username,password_hash,updated_at) VALUES(1,?,?,?)",
-                (initial_username, _password_hash(initial_password), datetime.now(timezone.utc).isoformat()),
+                (initial_username, _password_hash(ADMIN_PASSWORD), datetime.now(timezone.utc).isoformat()),
             )
 
         feedback_columns = {row["name"] for row in conn.execute("PRAGMA table_info(feedback)").fetchall()}
@@ -312,8 +318,10 @@ def admin(credentials: HTTPBasicCredentials = Depends(security)) -> str:
         valid_user = secrets.compare_digest(credentials.username.encode(), row["username"].encode())
         valid_pass = _password_verify(credentials.password, row["password_hash"])
     else:
-        valid_user = secrets.compare_digest(credentials.username.encode(), (ADMIN_USER or "admin").encode())
-        valid_pass = secrets.compare_digest(credentials.password.encode(), (ADMIN_PASSWORD or "admin").encode())
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Administrator account has not been provisioned. Complete secure first-run setup.",
+        )
     if not (valid_user and valid_pass):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin credentials", headers={"WWW-Authenticate": "Basic"})
     return credentials.username
