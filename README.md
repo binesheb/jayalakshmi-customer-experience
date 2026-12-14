@@ -12,7 +12,7 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 - SQLite persistence on a Docker named volume.
 - System admin dashboard protected by HTTP Basic authentication.
 - Initial system administrator login: username `admin`, password `admin`. Change it immediately after first login using the **Administrator account** panel in the dashboard.
-- Separate department case portal at `/casemgmt` with individual accounts and role-based case access.
+- Separate department case portal at `/userlogin` with individual accounts and role-based case access.
 - Case workflow: pending → assigned → in progress → resolved.
 - Showroom, campaign and QR attribution in event records.
 - Health endpoint and repeatable Ubuntu/Docker installer.
@@ -36,7 +36,7 @@ Sign in to the admin dashboard at `https://feedback.jayalakshmi.in/`. Under **Sh
 - Palarivattom / `PVM` → `https://feedback.jayalakshmi.in/pvm`
 - Kochi / `COK` → `https://feedback.jayalakshmi.in/cok`
 
-The dashboard lists configured showrooms with their customer URL and QR-code link. The production public base URL is configured by `PUBLIC_BASE_URL` (default `https://feedback.jayalakshmi.in`). The administrator dashboard is at `/`, department case management is at `/casemgmt`, and each customer-facing showroom page is at `/{showroom-slug}`. Only real, active showroom records are published; unknown showroom paths return 404. The mistakenly added `MG-ROAD` / `mg-road` Ernakulam entry is removed automatically on startup. Historical feedback and analytics rows are retained. Showroom records are stored in the existing SQLite database volume, so application updates do not remove valid records. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
+The dashboard lists configured showrooms with their customer URL and QR-code link. The production public base URL is configured by `PUBLIC_BASE_URL` (default `https://feedback.jayalakshmi.in`). The administrator dashboard is at `/`, department case management is at `/userlogin`, and each customer-facing showroom page is at `/{showroom-slug}`. Only real, active showroom records are published; unknown showroom paths return 404. The mistakenly added `MG-ROAD` / `mg-road` Ernakulam entry is removed automatically on startup. Historical feedback and analytics rows are retained. Showroom records are stored in the existing SQLite database volume, so application updates do not remove valid records. Duplicate codes are rejected. Existing Palarivattom records are migrated to the PVM key during application startup; the old `/palarivattom` URL remains compatible.
 
 ## Install on Ubuntu
 
@@ -116,7 +116,7 @@ Business-facing settings are in `frontend/config.js`. Verify the Google review U
 
 ## Department case management
 
-Open `/casemgmt` for the separate department login and case workspace. It uses separate department accounts; the existing system-admin dashboard login remains unchanged.
+Open `/userlogin` for the separate department login and case workspace. It uses separate department accounts; the existing system-admin dashboard login remains unchanged.
 
 Roles:
 - **Department Admin:** can view all cases in their department, assign cases to active users in that department, update status and internal notes.
