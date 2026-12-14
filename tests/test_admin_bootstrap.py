@@ -4,6 +4,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from fastapi import HTTPException
+from fastapi.security import HTTPBasicCredentials
+
 from app import main
 
 
@@ -30,6 +33,15 @@ class AdminBootstrapTests(unittest.TestCase):
         with patch.object(main, "ADMIN_PASSWORD", "admin"):
             with self.assertRaisesRegex(RuntimeError, "Secure first-run administrator bootstrap"):
                 main.init_db()
+
+    def test_admin_dependency_fails_closed_without_provisioned_account(self):
+        with patch.object(main, "ADMIN_PASSWORD", ""):
+            with self.assertRaises(RuntimeError):
+                main.init_db()
+        credentials = HTTPBasicCredentials(username="admin", password="admin")
+        with self.assertRaises(HTTPException) as raised:
+            main.admin(credentials)
+        self.assertEqual(raised.exception.status_code, 503)
 
     def test_new_database_rejects_short_password(self):
         with patch.object(main, "ADMIN_PASSWORD", "short-password"):
