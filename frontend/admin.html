@@ -35,7 +35,27 @@ input,select{width:100%;border:1px solid #ddd5d8;border-radius:8px;padding:11px 
 <div class="form-actions"><button type="submit">＋ Add showroom</button></div></div></form>
 <div class="help"><strong>Google review routing:</strong> Each showroom needs its own Google Place ID. Customers selecting 4–5 stars are directed to that showroom’s Google review page. Ratings of 1–3 are directed to Customer Care on WhatsApp.</div>
 <p id="showroom-status" class="muted" role="status"></p><div id="showroom-list">Loading showroom directory…</div></section>
-<section class="panel"><div class="section-head"><div><h2>Customer feedback cases</h2><p class="muted">Review concerns, assign an owner and keep each case moving towards resolution.</p></div><span class="section-tag">Case management</span></div><div id="cases">Loading feedback cases…</div></section>
+
+<section class="panel"><div class="section-head"><div><h2>Department access management</h2><p class="muted">Create departments and staff accounts here. There is no public registration or self-signup.</p></div><span class="section-tag">System admin only</span></div>
+<div class="form-grid" style="grid-template-columns:1fr 1fr;align-items:start">
+<form id="department-form" class="panel" style="margin:0;box-shadow:none">
+<h3 style="margin:0 0 12px;font-size:14px">Create department</h3>
+<div class="field"><label for="department-name">DEPARTMENT NAME</label><input id="department-name" required minlength="2" maxlength="80" placeholder="e.g. Customer Care"></div>
+<div style="margin-top:12px"><button type="submit">＋ Create department</button></div><p id="department-status" class="muted" role="status"></p>
+</form>
+<form id="department-user-form" class="panel" style="margin:0;box-shadow:none">
+<h3 style="margin:0 0 12px;font-size:14px">Create staff account</h3>
+<div class="field"><label for="staff-display">DISPLAY NAME</label><input id="staff-display" required minlength="2" maxlength="100" placeholder="Staff member name"></div>
+<div class="field"><label for="staff-username">USERNAME</label><input id="staff-username" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" placeholder="e.g. care.agent01"></div>
+<div class="field"><label for="staff-password">INITIAL PASSWORD</label><input id="staff-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters"></div>
+<div class="field"><label for="staff-role">ACCESS ROLE</label><select id="staff-role"><option value="department_user">Department User</option><option value="department_admin">Department Admin</option></select></div>
+<div class="field"><label for="staff-department">DEPARTMENT</label><select id="staff-department" required><option value="">Create a department first</option></select></div>
+<div style="margin-top:12px"><button type="submit">＋ Create staff account</button></div><p id="staff-status" class="muted" role="status"></p>
+</form></div>
+<div class="section-head" style="margin-top:18px"><div><h3 style="font-size:14px;margin:0">Created staff accounts</h3><p class="muted">Accounts are provisioned only by an authenticated system administrator.</p></div></div>
+<div id="department-user-list" class="muted">Loading department accounts…</div>
+</section>
+\n<section class="panel"><div class="section-head"><div><h2>Customer feedback cases</h2><p class="muted">Review concerns, assign an owner and keep each case moving towards resolution.</p></div><span class="section-tag">Case management</span></div><div id="cases">Loading feedback cases…</div></section>
 <p class="footer-note">Jayalakshmi Silks · Customer Experience Operations. A WhatsApp click or Google review click is not counted as a submitted feedback case.</p>
 </section></main>
 <script>
@@ -46,7 +66,7 @@ async function api(url,options={}){const r=await fetch(url,{...options,headers:{
 $("sign-in").onclick=async()=>{auth=btoa($("username").value+":"+ $("password").value);try{await api("/api/admin/summary");$("login-error").textContent="";showDashboard();}catch(e){auth="";$("login-error").textContent="Sign-in failed. Check username and password."; }};
 $("logout").onclick=()=>{auth="";$("dashboard").classList.add("hidden");$("login").classList.remove("hidden");$("refresh").classList.add("hidden");$("logout").classList.add("hidden");$("password").value="";};
 $("refresh").onclick=load;$("period").onchange=load;$("showroom").onchange=load;
-async function load(){try{await loadShowrooms();const q=new URLSearchParams({days:$("period").value});if($("showroom").value)q.set("showroom",$("showroom").value);const [s,c]=await Promise.all([api("/api/admin/summary?"+q),api("/api/admin/cases?"+($("showroom").value?"showroom="+encodeURIComponent($("showroom").value):""))]);renderSummary(s);renderCases(c.cases);}catch(e){$("cases").textContent=e.message;}}
+async function load(){try{await loadShowrooms();await loadDepartmentAdmin();const q=new URLSearchParams({days:$("period").value});if($("showroom").value)q.set("showroom",$("showroom").value);const [s,c]=await Promise.all([api("/api/admin/summary?"+q),api("/api/admin/cases?"+($("showroom").value?"showroom="+encodeURIComponent($("showroom").value):""))]);renderSummary(s);renderCases(c.cases);}catch(e){$("cases").textContent=e.message;}}
 async function loadShowrooms(){
  const data=await api("/api/admin/showrooms");const rows=data.showrooms||[];const selectedShowroom=$("showroom").value;
  $("showroom").innerHTML='<option value="">All showrooms</option>'+rows.map(x=>'<option value="'+esc(x.slug)+'">'+esc(x.name)+' ('+esc(x.code)+')</option>').join("");$("showroom").value=selectedShowroom;
@@ -55,7 +75,17 @@ async function loadShowrooms(){
  $("showroom-list").querySelectorAll("[data-edit-showroom]").forEach(button=>button.onclick=async()=>{const item=rows.find(x=>String(x.id)===button.dataset.editShowroom);if(!item)return;const name=prompt("Showroom display name:",item.name);if(name===null)return;const code=prompt("Short code (this becomes the URL):",item.code);if(code===null)return;const businessId=prompt("Google Review Business ID / Place ID (required):",item.business_id||"");if(businessId===null)return;const promise=prompt("Customer response promise:",item.response_promise);if(promise===null)return;try{await api("/api/admin/showrooms/"+item.id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({name,code,business_id:businessId.trim(),response_promise:promise,active:!!item.active})});$("showroom-status").textContent="Showroom configuration updated. Previous URL remains available as an alias if the code changed.";await loadShowrooms();}catch(err){$("showroom-status").textContent=err.message;}});
 }
 $("showroom-form").onsubmit=async e=>{e.preventDefault();$("showroom-status").textContent="Creating showroom…";try{const result=await api("/api/admin/showrooms",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("new-showroom-name").value.trim(),code:$("new-showroom-code").value.trim(),business_id:$("new-showroom-business-id").value.trim(),response_promise:$("new-showroom-promise").value.trim()})});$("showroom-status").innerHTML='Created '+esc(result.showroom.name)+' ('+esc(result.showroom.code)+'). Customer URL: <a href="'+esc(result.showroom.url)+'" target="_blank" rel="noopener">'+esc(result.showroom.url)+'</a>';$("new-showroom-name").value="";$("new-showroom-code").value="";$("new-showroom-business-id").value="";await loadShowrooms();}catch(err){$("showroom-status").textContent=err.message;}};
-function renderSummary(s){
+
+async function loadDepartmentAdmin(){
+ const [d,u]=await Promise.all([api("/api/admin/casemgmt/departments"),api("/api/admin/casemgmt/users")]);
+ const departments=d.departments||[], users=u.users||[], selected=$("staff-department").value;
+ $("staff-department").innerHTML=departments.filter(x=>x.active).map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")||'<option value="">Create a department first</option>';
+ if(departments.some(x=>String(x.id)===selected))$("staff-department").value=selected;
+ $("department-user-list").innerHTML=users.length?'<div class="table-wrap"><table><thead><tr><th>Name</th><th>Username</th><th>Department</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(x=>'<tr><td>'+esc(x.display_name)+'</td><td><span class="code">'+esc(x.username)+'</span></td><td>'+esc(x.department)+'</td><td>'+esc(x.role.replaceAll("_"," "))+'</td><td><span class="pill '+(x.active?"ok":"")+'">'+(x.active?"Active":"Inactive")+'</span></td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No department accounts created yet.</div>';
+}
+$("department-form").onsubmit=async e=>{e.preventDefault();$("department-status").textContent="Creating department…";try{const result=await api("/api/admin/casemgmt/departments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("department-name").value.trim()})});$("department-status").textContent="Created "+result.name+"."; $("department-name").value="";await loadDepartmentAdmin();}catch(err){$("department-status").textContent=err.message;}};
+$("department-user-form").onsubmit=async e=>{e.preventDefault();$("staff-status").textContent="Creating account…";try{const result=await api("/api/admin/casemgmt/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("staff-username").value.trim(),display_name:$("staff-display").value.trim(),password:$("staff-password").value,role:$("staff-role").value,department_id:Number($("staff-department").value)})});$("staff-status").textContent="Account "+result.username+" created. Share the initial password securely with the staff member."; $("staff-display").value="";$("staff-username").value="";$("staff-password").value="";await loadDepartmentAdmin();}catch(err){$("staff-status").textContent=err.message;}};
+\nfunction renderSummary(s){
  const ev=Object.fromEntries(s.events.map(x=>[x.event_name,x.total]));const vals=[
  ["Portal visits",ev.page_view||0,"Customer page views in selected period"],
  ["Ratings selected",ev.rating_selected||0,"Star ratings submitted on the portal"],
