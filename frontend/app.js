@@ -108,7 +108,13 @@
       const response = await fetch("/api/feedback", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "Submission failed");
-      status.textContent = "Thank you. Your reference number is " + data.reference + ".";
+      document.getElementById("success-reference").textContent = data.reference;
+      document.getElementById("success-showroom").textContent = data.showroom_name || showroom.name;
+      document.querySelector(".hero").hidden = true;
+      document.querySelector(".promise").hidden = true;
+      document.querySelector(".feedback-form").hidden = true;
+      document.getElementById("success-screen").hidden = false;
+      window.scrollTo({top: 0, behavior: "smooth"});
       event.target.reset();
     } catch (error) { status.textContent = "We could not submit your feedback. Please try again or contact us on WhatsApp."; }
   });
