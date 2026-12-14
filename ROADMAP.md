@@ -8,8 +8,8 @@
 
 | ID | Priority | Finding / control | Current status | Acceptance evidence |
 |---|---|---|---|---|
-| CX-001 | P0 | Remove shared `admin/admin` first-run credential | Implemented on review branch; CI pending | Fresh database rejects missing/weak/default password; installer generates a unique secret; password hash verified by tests |
-| CX-002 | P0 | Ensure destructive reset never recreates a shared credential | Implemented on review branch; CI pending | Reset script generates a new secret after backup and before volume removal; reset test/rehearsal required |
+| CX-001 | P0 | Remove shared `admin/admin` first-run credential | Verified in CI run 26; fresh-install smoke test pending | Fresh database rejects missing/weak/default password; installer generates a unique secret; password hash verified by tests |
+| CX-002 | P0 | Ensure destructive reset never recreates a shared credential | Verified in CI run 26; destructive reset rehearsal pending | Reset script generates a new secret after backup and before volume removal; reset test/rehearsal required |
 | CX-003 | P1 | Verify administrator authentication, authorization, and credential-change flows | Open | Endpoint-by-endpoint authorization tests and negative tests |
 | CX-004 | P1 | Verify department session expiry, CSRF protection, revocation, and role boundaries | Open | Automated session/CSRF/role regression suite |
 | CX-005 | P1 | Verify reverse-proxy trust, HTTPS-only exposure, and HTTP Basic credential transport | Open | Production proxy configuration review and external TLS/HTTP checks |
@@ -53,9 +53,12 @@ This branch does not certify the entire application, production host, Mailcow re
 
 | ID | Severity | Finding | Evidence | Status |
 |---|---|---|---|---|
-| CX-011 | P1 | Vulnerable pinned web dependencies | CI run 21 `pip-audit` identified 26 advisory records affecting `python-multipart 0.0.20` and transitive `starlette 0.46.2` (from `fastapi 0.115.12`). | Updated on review branch; re-audit pending |
+| CX-011 | P1 | Vulnerable pinned web dependencies | CI run 21 `pip-audit` identified 26 advisory records affecting `python-multipart 0.0.20` and transitive `starlette 0.46.2` (from `fastapi 0.115.12`). | Verified by pip-audit in CI run 26; no known vulnerabilities reported for the pinned dependency set |
 
 Remediation on this branch:
 - `fastapi` upgraded to 0.168.0.
 - `python-multipart` upgraded to 0.0.34.
 - CI must rerun `pip-audit` and the full regression suite before this item can be marked VERIFIED.
+
+
+CI evidence: https://github.com/binesheb/jayalakshmi-customer-experience/actions/runs/49337590328 — compile, shell syntax, pip-audit, and administrator-bootstrap regression tests all passed. Production install and destructive-reset rehearsals remain open.
