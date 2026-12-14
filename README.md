@@ -51,35 +51,31 @@ sudo INSTALL_DIR="$PWD" bash install.sh
 
 The installer:
 1. Installs Docker Engine and the Compose plugin if missing.
-2. Uses the directory containing `install.sh` when it is already a Git checkout; otherwise defaults to `/mnt/storage/appdata/jayalakshmi-customer-experience`. Override with `INSTALL_DIR` when needed.
-3. Creates a protected `.env` file with a unique randomly generated admin password and preserves any existing valid credentials.
-4. Builds and starts the service.
-5. Waits for the health endpoint and prints deployment URLs and first-install credentials.
+2. Uses the directory containing `install.sh` when it is already a Git checkout; otherwise defaults to `/mnt/storage/appdata/jayalakshmi-customer-experience`.
+3. **Prompts you to enter the host port, admin username, and admin password twice for confirmation.** The password input is hidden while typing.
+4. Validates the port range and checks whether the port is already occupied before installing or starting the application.
+5. Writes the values to `.env` with file mode `600`; it does not invent a port, username, or password.
+6. Builds and starts the service, waits for the health endpoint, and prints the dashboard URL. The password is not printed; use the password you entered.
 
-If cloning is done manually into the intended directory, run:
+The admin username must be 3-64 characters using letters, numbers, dot, underscore, `@` or hyphen. The password must be 12-128 characters using letters, numbers, and `! % + = , : . _ @ -` (no spaces).
+
+For an installation in the intended directory, run:
 
 ```bash
+cd /mnt/storage/appdata/jayalakshmi-customer-experience
 sudo INSTALL_DIR="$PWD" bash install.sh
 ```
-
-The default host port is 3004. The application listens inside the container on port 8000.
-
 ## Admin access
 
-- Dashboard: `http://SERVER-IP:3004/`
-- First-install username: `admin`
-- First-install password: generated during installation and printed after a successful health check
+- Dashboard: `http://SERVER-IP:YOUR-CHOSEN-PORT/`
+- Username and password: the values entered during installation.
+- Credentials are stored in `.env` with file mode 600. The installer does not display the password.
 
-The installer prints the generated credentials after a successful first install. They are stored in `.env` with file mode 600. Existing valid credentials are preserved. If `.env` is missing from an existing checkout, run the installer from that checkout. It will initialise `.env` only when absent, generate a unique admin password, and preserve the existing Docker volume. Do not run `docker compose down -v` as part of recovery or updating.
-
-**Security warning:** The installer generates a strong random bootstrap password. Store it securely and restrict dashboard access. Do not expose the dashboard over plain public HTTP. Do not expose the dashboard over plain public HTTP. Put it behind HTTPS and restrict administrative access at the reverse proxy/firewall. HTTP Basic credentials are only protected in transit by TLS.
-
-Change the password by editing `.env` and recreating the service:
+Change the credentials by rerunning the installer and entering the new values, then recreate the service:
 
 ```bash
 sudo docker compose up -d --force-recreate
 ```
-
 ## Update safely
 
 The installer and updater both use the directory containing their script when it is a Git checkout. From the repository directory, run:
@@ -114,8 +110,8 @@ Persistent database file is stored in the Docker volume `customer_experience_dat
 
 Copy `.env.example` to `.env` only if configuring manually. Set a unique strong `ADMIN_PASSWORD` before production deployment. Variables:
 
-- `APP_PORT`: host port (default 3004)
-- `ADMIN_USERNAME`, `ADMIN_PASSWORD`: dashboard credentials
+- `APP_PORT`: host port selected during installation (required)
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD`: credentials entered during installation (required)
 - `APP_TIMEZONE`: reserved for reporting display; timestamps are stored in UTC
 
 Business-facing settings are in `frontend/config.js`. Verify the Google review URL against the official Palarivattom Business Profile before launch. WhatsApp customer-care number is configured as `919745064646`.
