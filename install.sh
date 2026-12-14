@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
+# Fresh installer / safe re-installer for Jayalakshmi Silks Customer Experience.
+# Existing .env values are preserved; existing database volumes are never removed.
 set -Eeuo pipefail
+
 REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 if [[ -d "$SCRIPT_DIR/.git" ]]; then
@@ -10,94 +13,138 @@ fi
 INSTALL_DIR="${INSTALL_DIR:-$DEFAULT_INSTALL_DIR}"
 BRANCH="${INSTALL_BRANCH:-main}"
 
-if [[ "${EUID}" -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
+log() { printf '\n[%s] %s\n' "$(date '+%F %T')" "$*"; }
+die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+[[ "$EUID" -eq 0 ]] || die "Run with sudo: sudo bash install.sh"
 
-# Collect only the host port. First login is admin/admin.
-while true; do
-  read -r -p "Application host port (1-65535): " APP_PORT_INPUT
-  if [[ "$APP_PORT_INPUT" =~ ^[0-9]{1,5}$ ]] && (( APP_PORT_INPUT >= 1 && APP_PORT_INPUT <= 65535 )); then break; fi
-  echo "Enter a valid TCP port between 1 and 65535."
-done
-ADMIN_USERNAME_INPUT="admin"
-ADMIN_PASSWORD_INPUT="admin"
-if command -v python3 >/dev/null 2>&1; then
-  if ! APP_PORT_CHECK="$APP_PORT_INPUT" python3 -c 'import os,socket,sys; s=socket.socket(); s.bind(("0.0.0.0",int(os.environ["APP_PORT_CHECK"]))); s.close()' 2>/dev/null; then
-    echo "Port $APP_PORT_INPUT is already in use. Choose another port; nothing has been installed." >&2; exit 1
-  fi
+# Never silently reuse a different directory or overwrite a dirty checkout.
+if [[ -e "$INSTALL_DIR" && ! -d "$INSTALL_DIR" ]]; then
+  die "Install path exists but is not a directory: $INSTALL_DIR"
 fi
+if [[ -d "$INSTALL_DIR" && ! -d "$INSTALL_DIR/.git" && -n "$(ls -A "$INSTALL_DIR" 2>/dev/null || true)" ]]; then
+  die "$INSTALL_DIR is non-empty and is not a Git checkout. Choose a new INSTALL_DIR; nothing was changed."
+fi
+
+read -r -p "Application host port (1-65535) [3004]: " APP_PORT_INPUT
+APP_PORT_INPUT="${APP_PORT_INPUT:-3004}"
+[[ "$APP_PORT_INPUT" =~ ^[0-9]{1,5}$ ]] && (( APP_PORT_INPUT >= 1 && APP_PORT_INPUT <= 65535 )) || die "Enter a valid TCP port between 1 and 65535."
+
 PACKAGES=()
-command -v git >/dev/null || PACKAGES+=(git)
-command -v curl >/dev/null || PACKAGES+=(curl)
-if ! command -v docker >/dev/null; then
+command -v git >/dev/null 2>&1 || PACKAGES+=(git)
+command -v curl >/dev/null 2>&1 || PACKAGES+=(curl)
+if ! command -v docker >/dev/null 2>&1; then
   PACKAGES+=(docker.io docker-compose-v2)
 elif ! docker compose version >/dev/null 2>&1; then
   PACKAGES+=(docker-compose-v2)
 fi
-if [[ "${#PACKAGES[@]}" -gt 0 ]]; then
+if (("${#PACKAGES[@]}" > 0)); then
   apt-get update
   apt-get install -y "${PACKAGES[@]}"
 fi
 systemctl enable --now docker
-docker compose version >/dev/null 2>&1 || { echo "Docker Compose plugin installation failed."; exit 1; }
+docker compose version >/dev/null 2>&1 || die "Docker Compose plugin installation failed."
 
 if [[ -d "$INSTALL_DIR/.git" ]]; then
-  # Run Git as root consistently; do not switch to SUDO_USER.
-  # Switching users can trigger dubious-ownership errors on root-owned checkouts.
-  git -C "$INSTALL_DIR" fetch origin
-  git -C "$INSTALL_DIR" checkout "$BRANCH"
-  git -C "$INSTALL_DIR" pull --ff-only origin "$BRANCH"
+  cd "$INSTALL_DIR"
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$INSTALL_DIR"
+  [[ -z "$(git status --porcelain)" ]] || die "Existing checkout has local changes. Inspect and preserve them before installing/updating."
+  git fetch origin "$BRANCH"
+  git checkout "$BRANCH"
+  git merge --ff-only "origin/$BRANCH" || die "Existing checkout cannot be fast-forwarded. Use update.sh after resolving Git history."
 else
   mkdir -p "$(dirname "$INSTALL_DIR")"
   git clone --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
 fi
 cd "$INSTALL_DIR"
 
-FIRST_INSTALL="true"
-umask 077
-touch .env
+[[ -f docker-compose.yml && -f Dockerfile ]] || die "Repository is missing docker-compose.yml or Dockerfile."
+FIRST_ENV="false"
+if [[ ! -f .env ]]; then
+  FIRST_ENV="true"
+  umask 077
+  cat > .env <<'ENV'
+APP_PORT=3004
+PUBLIC_BASE_URL=https://feedback.jayalakshmi.in
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=admin
+APP_TIMEZONE=Asia/Kolkata
+ENV
+fi
+
+# Preserve existing secrets and settings. Only update the requested host port;
+# add missing non-secret defaults without replacing existing values.
 set_env_value() {
   local key="$1" value="$2" tmp
   tmp="$(mktemp)"
-  if grep -q "^${key}=" .env; then
+  if grep -q "^\${key}=" .env; then
     awk -v key="$key" -v value="$value" 'BEGIN { FS=OFS="=" } $1==key { $0=key "=" value; found=1 } { print } END { if (!found) print key "=" value }' .env > "$tmp"
   else
-    cat .env > "$tmp"; printf '%s=%s\n' "$key" "$value" >> "$tmp"
+    cat .env > "$tmp"
+    printf '%s=%s\n' "$key" "$value" >> "$tmp"
   fi
-  cat "$tmp" > .env; rm -f "$tmp"
+  cat "$tmp" > .env
+  rm -f "$tmp"
+}
+set_default_if_missing() {
+  local key="$1" value="$2"
+  grep -q "^\${key}=" .env || printf '%s=%s\n' "$key" "$value" >> .env
 }
 set_env_value APP_PORT "$APP_PORT_INPUT"
-set_env_value PUBLIC_BASE_URL "${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}"
-set_env_value ADMIN_USERNAME "$ADMIN_USERNAME_INPUT"
-set_env_value ADMIN_PASSWORD "$ADMIN_PASSWORD_INPUT"
-set_env_value APP_TIMEZONE "${APP_TIMEZONE:-Asia/Kolkata}"
-unset ADMIN_PASSWORD_INPUT
+set_default_if_missing PUBLIC_BASE_URL "${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}"
+set_default_if_missing ADMIN_USERNAME admin
+set_default_if_missing ADMIN_PASSWORD admin
+set_default_if_missing APP_TIMEZONE "${APP_TIMEZONE:-Asia/Kolkata}"
 chmod 600 .env
 
-docker compose up -d --build
-PORT="$APP_PORT_INPUT"
-for attempt in $(seq 1 40); do
-  if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null; then
-    echo "Customer Experience is healthy on port $PORT."
-    echo "Admin dashboard: https://feedback.jayalakshmi.in/"
-    echo "Department case management: https://feedback.jayalakshmi.in/userlogin"
-    echo "Customer feedback portal: https://feedback.jayalakshmi.in/pvm"
-    if [[ "$FIRST_INSTALL" == "true" ]]; then
-      echo
-      echo "============================================================"
-      echo " FIRST-INSTALL ADMIN LOGIN"
-      echo "============================================================"
-      echo "Username: $(sed -n 's/^ADMIN_USERNAME=//p' .env | tail -n1)"
-      echo "Password: admin"
-      echo "Login URL: https://feedback.jayalakshmi.in/"
-      echo "IMPORTANT: Change this default password immediately after signing in."
-      echo "Credentials are stored in $INSTALL_DIR/.env (mode 600)."
-      echo "============================================================"
-    fi
-    exit 0
+# Port check after packages are installed and before starting containers.
+if command -v python3 >/dev/null 2>&1; then
+  APP_PORT_CHECK="$APP_PORT_INPUT" python3 - <<'PY'
+import os, socket, sys
+port = int(os.environ["APP_PORT_CHECK"])
+s = socket.socket()
+try:
+    s.bind(("0.0.0.0", port))
+except OSError as exc:
+    print(f"ERROR: Port {port} cannot be bound ({exc}). Check the existing service; no container was started.", file=sys.stderr)
+    sys.exit(1)
+finally:
+    s.close()
+PY
+fi
+
+log "Validating Compose configuration ..."
+docker compose config --quiet || die "Compose configuration is invalid."
+log "Building and starting the Customer Experience service ..."
+docker compose up -d --build customer-experience
+
+HEALTHY="false"
+for ((attempt=1; attempt<=40; attempt++)); do
+  if curl --silent --show-error --fail --max-time 5 "http://127.0.0.1:$APP_PORT_INPUT/api/health" >/dev/null 2>&1; then
+    HEALTHY="true"
+    break
   fi
   sleep 3
 done
+
+if [[ "$HEALTHY" != "true" ]]; then
+  docker compose ps || true
+  docker compose logs --tail=120 customer-experience || true
+  die "Health check failed. Existing volumes were not removed; inspect logs before retrying."
+fi
+
+log "Installation/startup completed and health check passed."
+echo "Install directory: $INSTALL_DIR"
+echo "Service:           customer-experience"
+echo "Health:            http://127.0.0.1:$APP_PORT_INPUT/api/health"
+echo "Admin dashboard:   ${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}/"
+echo "Department portal: ${PUBLIC_BASE_URL:-https://feedback.jayalakshmi.in}/userlogin"
+echo
+if [[ "$FIRST_ENV" == "true" ]]; then
+  echo "FIRST DATABASE SETUP: initial administrator seed values are admin / admin."
+  echo "Change the default password immediately after first login."
+  echo "The database stores the credential hash; later .env edits do not reset it."
+else
+  echo "Existing .env preserved (except APP_PORT). Existing admin credentials were not reset."
+fi
+echo "No Docker volume was deleted."
 docker compose ps
-docker compose logs --tail=100 customer-experience
-echo "Health check failed. Review logs above." >&2
-exit 1
