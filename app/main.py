@@ -429,24 +429,24 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
             args
         ).fetchall()
 
+        # Use independent correlated aggregates so event and feedback rows never
+        # multiply each other when a showroom has many of both.
         showroom_sql = (
             "SELECT s.slug, s.name, "
-            "SUM(CASE WHEN e.event_name='page_view' THEN 1 ELSE 0 END) AS visits, "
-            "SUM(CASE WHEN e.event_name='rating_selected' THEN 1 ELSE 0 END) AS ratings, "
-            "ROUND(AVG(CASE WHEN e.event_name='rating_selected' THEN e.rating END),2) AS avg_rating, "
-            "SUM(CASE WHEN e.event_name='rating_selected' AND e.rating<=3 THEN 1 ELSE 0 END) AS low_ratings, "
-            "SUM(CASE WHEN e.event_name='google_review_click' THEN 1 ELSE 0 END) AS google_clicks, "
-            "SUM(CASE WHEN e.event_name='whatsapp_support_click' THEN 1 ELSE 0 END) AS whatsapp_clicks, "
-            "COUNT(DISTINCT f.reference) AS feedback_cases "
+            "(SELECT COUNT(*) FROM events e WHERE e.showroom=s.slug AND e.created_at>=? AND e.event_name='page_view') AS visits, "
+            "(SELECT COUNT(*) FROM events e WHERE e.showroom=s.slug AND e.created_at>=? AND e.event_name='rating_selected') AS ratings, "
+            "(SELECT ROUND(AVG(e.rating),2) FROM events e WHERE e.showroom=s.slug AND e.created_at>=? AND e.event_name='rating_selected' AND e.rating IS NOT NULL) AS avg_rating, "
+            "(SELECT COUNT(*) FROM events e WHERE e.showroom=s.slug AND e.created_at>=? AND e.event_name='rating_selected' AND e.rating<=3) AS low_ratings, "
+            "(SELECT COUNT(*) FROM events e WHERE e.showroom=s.slug AND e.created_at>=? AND e.event_name='google_review_click') AS google_clicks, "
+            "(SELECT COUNT(*) FROM events e WHERE e.showroom=s.slug AND e.created_at>=? AND e.event_name='whatsapp_support_click') AS whatsapp_clicks, "
+            "(SELECT COUNT(*) FROM feedback f WHERE f.showroom=s.slug AND f.created_at>=?) AS feedback_cases "
             "FROM showrooms s "
-            "LEFT JOIN events e ON e.showroom=s.slug AND e.created_at>=? "
-            "LEFT JOIN feedback f ON f.showroom=s.slug AND f.created_at>=? "
         )
-        showroom_args = [since, since]
+        showroom_args = [since] * 7
         if showroom:
             showroom_sql += "WHERE s.slug=? "
             showroom_args.append(showroom)
-        showroom_sql += "GROUP BY s.id,s.slug,s.name ORDER BY feedback_cases DESC, ratings DESC, s.name"
+        showroom_sql += "ORDER BY feedback_cases DESC, ratings DESC, s.name"
         showroom_rows = conn.execute(showroom_sql, showroom_args).fetchall()
 
         live_filter = "status!='resolved'" + (" AND showroom=?" if showroom else "")
