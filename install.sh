@@ -79,7 +79,7 @@ for attempt in $(seq 1 40); do
   if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null; then
     echo "Customer Experience is healthy on port $PORT."
     echo "Admin dashboard: https://feedback.jayalakshmi.in/"
-    echo "Department case management: https://feedback.jayalakshmi.in/casemgmt"
+    echo "Department case management: https://feedback.jayalakshmi.in/userlogin"
     echo "Customer feedback portal: https://feedback.jayalakshmi.in/pvm"
     if [[ "$FIRST_INSTALL" == "true" ]]; then
       echo
