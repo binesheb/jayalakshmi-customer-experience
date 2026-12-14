@@ -1,5 +1,22 @@
 (function () {
   const config = window.PORTAL_CONFIG || {};
+  fetch("/api/branding").then(r => r.ok ? r.json() : null).then(brand => {
+    if (!brand) return;
+    const mark = document.querySelector(".brand-mark");
+    if (mark && brand.logo_url) {
+      mark.textContent = "";
+      const logo = document.createElement("img");
+      logo.src = brand.logo_url + "?v=" + Date.now();
+      logo.alt = "Jayalakshmi Silks";
+      logo.style.cssText = "max-width:100%;max-height:100%;object-fit:contain";
+      mark.appendChild(logo);
+    }
+    if (brand.favicon_url) {
+      let icon = document.querySelector('link[rel="icon"]');
+      if (!icon) { icon = document.createElement("link"); icon.rel = "icon"; document.head.appendChild(icon); }
+      icon.href = brand.favicon_url + "?v=" + Date.now();
+    }
+  }).catch(() => {});
   const params = new URLSearchParams(location.search);
   const requestedSlug = params.get("showroom") || location.pathname.split("/").filter(Boolean)[0] || "pvm";
   const slug = requestedSlug === "palarivattom" ? "pvm" : requestedSlug;
