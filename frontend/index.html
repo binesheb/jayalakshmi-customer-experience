@@ -19,10 +19,10 @@
 </section>
 <section class="promise"><div class="promise-icon">♡</div><div><h2>Your feedback matters.</h2><p id="response-promise">Tell us what went well or where we can improve.</p></div></section>
 <section class="feedback-form">
-<h2>Prefer to tell us directly?</h2><p class="form-intro">Send your feedback to our customer care team. Your contact details are optional.</p>
+<h2>Prefer to tell us directly?</h2><p class="form-intro">Send your feedback to our customer care team. Please share your phone number so we can contact you and help resolve your concern.</p>
 <form id="feedback-form">
 <label for="customer-name">Name (optional)</label><input id="customer-name" name="customer_name" maxlength="120" autocomplete="name">
-<label for="customer-phone">Phone (optional)</label><input id="customer-phone" name="phone" maxlength="30" autocomplete="tel" inputmode="tel">
+<label for="customer-phone">Phone number <span aria-hidden="true">*</span></label><input id="customer-phone" name="phone" type="tel" maxlength="30" autocomplete="tel" inputmode="tel" required aria-describedby="phone-help"><small id="phone-help">Required so our Customer Care team can get back to you. Include your country code if you are outside India.</small>
 <label for="feedback-message">Your feedback</label><textarea id="feedback-message" name="message" required minlength="5" maxlength="4000" rows="4" placeholder="Tell us about your experience..." ></textarea>
 <button class="button button-primary" type="submit">Submit feedback</button><p id="form-status" class="form-status" role="status" aria-live="polite"></p>
 </form></section>
