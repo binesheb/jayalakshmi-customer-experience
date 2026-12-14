@@ -6,8 +6,8 @@ services:
     environment:
       APP_NAME: Jayalakshmi Silks Customer Experience
       DATABASE_PATH: /data/customer-experience.db
-      ADMIN_USERNAME: ${ADMIN_USERNAME:?Set ADMIN_USERNAME in .env before starting}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env before starting}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin}
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
     ports:
       - "${APP_PORT:?Set APP_PORT in .env before starting}:8000"
