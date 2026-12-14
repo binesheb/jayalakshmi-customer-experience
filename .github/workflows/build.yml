@@ -25,7 +25,7 @@ jobs:
             if curl -fsS http://127.0.0.1:8000/api/health >/dev/null; then break; fi
             sleep 2
           done
-          BASE_URL=http://127.0.0.1:8000 bash scripts/smoke-test.sh
+          BASE_URL=http://127.0.0.1:8000 ADMIN_USERNAME=admin ADMIN_PASSWORD=test-password bash scripts/smoke-test.sh
           curl -fsS -u admin:test-password "http://127.0.0.1:8000/api/admin/summary?days=7" | grep -q '"submitted_feedback":1'
       - name: Build application image
         run: docker build -t jayalakshmi-customer-experience:test .
