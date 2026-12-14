@@ -2,6 +2,8 @@
 # DESTRUCTIVE: permanently resets Customer Experience application data.
 # Creates an SQLite online backup outside the Docker volume before deletion.
 set -Eeuo pipefail
+# Use the protected .env as the sole Compose credential source; do not let an inherited shell variable override a newly generated reset password.
+unset ADMIN_PASSWORD
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 if [[ -d "$SCRIPT_DIR/.git" ]]; then DEFAULT_INSTALL_DIR="$SCRIPT_DIR"; else DEFAULT_INSTALL_DIR="/mnt/storage/appdata/jayalakshmi-customer-experience"; fi
