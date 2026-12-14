@@ -3,7 +3,7 @@ name: Security and test checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "security/**"]
   workflow_dispatch:
 
 permissions:
