@@ -70,7 +70,7 @@ let auth="";
 const $=id=>document.getElementById(id);
 function basicAuth(username,password){const bytes=new TextEncoder().encode(username+":"+password);let binary="";for(const byte of bytes)binary+=String.fromCharCode(byte);return btoa(binary);}
 function showDashboard(){$("login").classList.add("hidden");$("dashboard").classList.remove("hidden");$("profile-management").classList.remove("hidden");$("refresh").classList.remove("hidden");$("logout").classList.remove("hidden");load();}
-async function api(url,options={}){const r=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:"Basic "+auth}});if(r.status===401)throw Error("Authentication failed");if(!r.ok)throw Error("Request failed ("+r.status+")");return r.json();}
+async function api(url,options={}){const r=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:"Basic "+auth}});let data={};try{data=await r.json();}catch{}if(r.status===401)throw Error("Authentication failed");if(!r.ok)throw Error(data.detail||("Request failed ("+r.status+")"));return data;}
 $("login-form").onsubmit=async e=>{e.preventDefault();$("sign-in").disabled=true;$("login-error").textContent="Signing in…";auth=basicAuth($("username").value.trim(),$("password").value);try{await api("/api/admin/summary");$("login-error").textContent="";showDashboard();}catch(e){auth="";$("login-error").textContent=e.message==="Authentication failed"?"Invalid username or password.":"Unable to reach the dashboard. Please try again."; }finally{$("sign-in").disabled=false;}};
 $("admin-credentials-form").onsubmit=async e=>{
  e.preventDefault();
@@ -106,7 +106,28 @@ async function loadDepartmentAdmin(){
  const departments=d.departments||[], users=u.users||[], selected=$("staff-department").value;
  $("staff-department").innerHTML=departments.filter(x=>x.active).map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join("")||'<option value="">Create a department first</option>';
  if(departments.some(x=>String(x.id)===selected))$("staff-department").value=selected;
- $("department-user-list").innerHTML=users.length?'<div class="table-wrap"><table><thead><tr><th>Name</th><th>Username</th><th>Department</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(x=>'<tr><td>'+esc(x.display_name)+'</td><td><span class="code">'+esc(x.username)+'</span></td><td>'+esc(x.department)+'</td><td>'+esc(x.role.replaceAll("_"," "))+'</td><td><span class="pill '+(x.active?"ok":"")+'">'+(x.active?"Active":"Inactive")+'</span></td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No department accounts created yet.</div>';
+ $("department-user-list").innerHTML=users.length?'<div class="table-wrap"><table><thead><tr><th>Name</th><th>Username</th><th>Department</th><th>Role</th><th>Status</th><th>Manage</th></tr></thead><tbody>'+users.map(x=>'<tr><td>'+esc(x.display_name)+'</td><td><span class="code">'+esc(x.username)+'</span></td><td>'+esc(x.department)+'</td><td>'+esc(x.role.replaceAll("_"," "))+'</td><td><span class="pill '+(x.active?"ok":"")+'">'+(x.active?"Active":"Inactive")+'</span></td><td><button class="secondary small" type="button" data-edit-user="'+x.id+'">Edit</button> <button class="secondary small" type="button" data-reset-user="'+x.id+'">Reset password</button></td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No department accounts created yet.</div>';
+ $("department-user-list").querySelectorAll("[data-edit-user]").forEach(button=>button.onclick=async()=>{
+  const user=users.find(x=>String(x.id)===button.dataset.editUser);if(!user)return;
+  const displayName=prompt("Staff display name:",user.display_name);if(displayName===null)return;
+  const username=prompt("Login username:",user.username);if(username===null)return;
+  const role=prompt("Role: department_admin or department_user",user.role);if(role===null)return;
+  if(!["department_admin","department_user"].includes(role.trim())){alert("Enter department_admin or department_user.");return;}
+  const deptChoices=departments.filter(d=>d.active).map(d=>d.id+" = "+d.name).join("\\n");
+  const departmentChoice=prompt("Enter department ID from this list:\\n"+deptChoices,String(user.department_id));if(departmentChoice===null)return;
+  const departmentId=Number(departmentChoice);if(!departments.some(d=>d.id===departmentId&&d.active)){alert("Choose a valid active department ID.");return;}
+  const active=confirm("Keep this account active? Choose Cancel to disable it.");
+  try{await api("/api/admin/casemgmt/users/"+user.id,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({display_name:displayName.trim(),username:username.trim(),role:role.trim(),department_id:departmentId,active})});$("staff-status").textContent="Account updated. The user must sign in again.";await loadDepartmentAdmin();}
+  catch(err){$("staff-status").textContent=err.message;}
+ });
+ $("department-user-list").querySelectorAll("[data-reset-user]").forEach(button=>button.onclick=async()=>{
+  const user=users.find(x=>String(x.id)===button.dataset.resetUser);if(!user)return;
+  const password=prompt("Set a new password for "+user.username+" (minimum 12 characters):");if(password===null)return;
+  if(password.length<12||password.length>128){alert("Password must be between 12 and 128 characters.");return;}
+  if(!confirm("Reset password for "+user.username+"? All existing sessions will be signed out."))return;
+  try{await api("/api/admin/casemgmt/users/"+user.id+"/reset-password",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({new_password:password})});$("staff-status").textContent="Password reset for "+user.username+". Share the new password securely."; }
+  catch(err){$("staff-status").textContent=err.message;}
+ });
 }
 $("department-form").onsubmit=async e=>{e.preventDefault();$("department-status").textContent="Creating department…";try{const result=await api("/api/admin/casemgmt/departments",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:$("department-name").value.trim()})});$("department-status").textContent="Created "+result.name+"."; $("department-name").value="";await loadDepartmentAdmin();}catch(err){$("department-status").textContent=err.message;}};
 $("department-user-form").onsubmit=async e=>{e.preventDefault();$("staff-status").textContent="Creating account…";try{const result=await api("/api/admin/casemgmt/users",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:$("staff-username").value.trim(),display_name:$("staff-display").value.trim(),password:$("staff-password").value,role:$("staff-role").value,department_id:Number($("staff-department").value)})});$("staff-status").textContent="Account "+result.username+" created. Share the initial password securely with the staff member."; $("staff-display").value="";$("staff-username").value="";$("staff-password").value="";await loadDepartmentAdmin();}catch(err){$("staff-status").textContent=err.message;}};
