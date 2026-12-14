@@ -620,6 +620,15 @@ def dashboard():
 def customer_page(showroom_slug: str):
     if showroom_slug.startswith("api"):
         raise HTTPException(404)
+    with db() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM showrooms WHERE slug=? AND active=1 "
+            "UNION ALL SELECT 1 FROM showroom_aliases a JOIN showrooms s ON s.id=a.showroom_id "
+            "WHERE a.old_slug=? AND s.active=1 LIMIT 1",
+            (showroom_slug, showroom_slug),
+        ).fetchone()
+    if not exists:
+        raise HTTPException(404, "Showroom not found")
     return FileResponse(FRONTEND_DIR / "index.html")
 
 
