@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query, status
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
@@ -158,7 +158,15 @@ class FeedbackIn(BaseModel):
     rating: int = Field(ge=1, le=5)
     message: str = Field(min_length=5, max_length=4000)
     customer_name: str = Field(default="", max_length=120)
-    phone: str = Field(default="", max_length=30)
+    phone: str = Field(min_length=7, max_length=30)
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        digits = "".join(character for character in value if character.isdigit())
+        if not 7 <= len(digits) <= 15:
+            raise ValueError("Enter a valid phone number including country code if needed.")
+        return value.strip()
 
 
 class ShowroomCreate(BaseModel):
