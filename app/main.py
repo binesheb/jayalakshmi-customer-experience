@@ -638,7 +638,7 @@ def admin_cases(_: str = Depends(admin), case_status: Optional[str] = None, show
         sql += " AND status = ?"; args.append(case_status)
     if showroom:
         sql += " AND showroom = ?"; args.append(showroom)
-    sql += " ORDER BY created_at DESC LIMIT ?"; args.append(limit)
+    sql += " ORDER BY f.created_at DESC LIMIT ?"; args.append(limit)
     with db() as conn:
         rows = conn.execute(sql, args).fetchall()
     return {"cases": [dict(row) for row in rows]}
