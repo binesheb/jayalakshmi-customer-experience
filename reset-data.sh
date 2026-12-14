@@ -23,18 +23,8 @@ read -r -p "Type RESET-ALL-CUSTOMER-DATA to continue: " CONFIRM
 [[ "$CONFIRM" == "RESET-ALL-CUSTOMER-DATA" ]] || { echo "Cancelled. No data was deleted."; exit 0; }
 umask 077
 touch .env
-set_env_value() {
-  local key="$1" value="$2" tmp
-  tmp="$(mktemp)"
-  if grep -q "^\${key}=" .env; then
-    awk -v key="$key" -v value="$value" 'BEGIN { FS=OFS="=" } $1==key { $0=key "=" value; found=1 } { print } END { if (!found) print key "=" value }' .env > "$tmp"
-  else
-    cat .env > "$tmp"; printf '%s=%s\n' "$key" "$value" >> "$tmp"
-  fi
-  cat "$tmp" > .env; rm -f "$tmp"
-}
-set_env_value ADMIN_USERNAME admin
-set_env_value ADMIN_PASSWORD admin
+sed -i '/^ADMIN_USERNAME=/d; /^ADMIN_PASSWORD=/d' .env
+printf 'ADMIN_USERNAME=admin\nADMIN_PASSWORD=admin\n' >> .env
 chmod 600 .env
 echo "Stopping the application and deleting its Compose-managed data volume..."
 docker compose down -v
