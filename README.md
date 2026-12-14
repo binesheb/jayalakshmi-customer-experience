@@ -161,7 +161,7 @@ Example QR URL:
 https://feedback.jayalakshmi.in/palarivattom?source=qr&campaign=counter-card&qr=pvm-counter-01
 ```
 
-Use a unique `qr` token per physical placement. For production use, place the app behind HTTPS and preferably publish on standard HTTPS port 443 (for example `https://reviews.jayalakshmi.in/palarivattom`).
+Use a unique `qr` token per physical placement. Production is published at `https://feedback.jayalakshmi.in` through the JSPL server's Mailcow Nginx reverse proxy on standard HTTPS port 443. The application remains on host port 3004 internally; customers do not enter a port number.
 
 ## Data and privacy
 
@@ -172,12 +172,40 @@ Customer name is optional. A valid contact phone number and feedback message are
 The app is a deployable first release, not yet a fully hardened enterprise service. Before broad public launch:
 - Change the default admin password.
 - Verify the Google review URL and the WhatsApp number.
-- Configure HTTPS reverse proxy and firewall rules.
+- HTTPS reverse proxy is configured at `https://feedback.jayalakshmi.in` through Mailcow Nginx. Keep the upstream port 3004 private to the server/network where possible and review firewall exposure.
 - Restrict dashboard access to the corporate network/VPN or add stronger identity controls.
 - Configure encrypted off-host backups and test restore.
 - Add rate limiting, spam controls and retention/deletion tooling.
 - Confirm the customer-care team can meet the published 24-hour response target.
 - Test the deployed service using `scripts/smoke-test.sh`.
+
+## Production deployment on jsplserver
+
+The live service runs on `jsplserver` using Docker Compose. The repository is deployed at `/mnt/storage/appdata/jayalakshmi-customer-experience`.
+
+- Public URL: `https://feedback.jayalakshmi.in`
+- Reverse proxy: Mailcow Nginx, host HTTPS port 443
+- Proxy upstream: `http://172.22.1.1:3004`
+- Docker mapping: host port 3004 to container port 8000
+- Container: `jayalakshmi-customer-experience`
+- Health endpoint: `/api/health`
+- Persistent database volume: `customer_experience_data`
+- Public base URL: `PUBLIC_BASE_URL=https://feedback.jayalakshmi.in`
+
+TLS terminates at Mailcow Nginx. The feedback hostname is included in Mailcow's `ADDITIONAL_SAN` and is issued through the existing HTTP-01 ACME flow. This is an individual-hostname certificate, not a wildcard certificate. Do not remove the hostname from Mailcow configuration or overwrite certificate/key files manually.
+
+The Nginx virtual host is maintained on the server at `/opt/mailcow-dockerized/data/conf/nginx/feedback.conf`. It proxies to the Docker host gateway at `172.22.1.1:3004`, with the original Host and forwarded client/protocol headers. Mailcow Nginx already owns host ports 80/443; do not deploy a competing proxy on those ports.
+
+Useful production checks:
+
+```bash
+curl -fsS https://feedback.jayalakshmi.in/api/health
+curl -fsS http://127.0.0.1:3004/api/health
+sudo docker compose ps
+sudo docker compose logs --tail=100 customer-experience
+```
+
+For full host routing, TLS, ACME renewal and recovery details, see the JSPL server repository's `services/customer-experience-and-https.md`.
 
 ## Development
 
