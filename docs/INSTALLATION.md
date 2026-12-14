@@ -43,15 +43,17 @@ sudo bash install.sh
 
 The installer:
 1. Requires root (invoke with `sudo`).
-2. Prompts for a host port between 1 and 65535.
-3. Checks whether the port is already occupied when Python is available.
-4. Installs Git, curl, Docker and the Docker Compose v2 plugin if missing.
-5. Enables and starts Docker.
-6. Clones or fast-forwards the repository on the configured branch.
-7. Creates/protects `.env` (mode 600) and writes the port and public URL.
-8. Sets the initial admin seed values to `admin` / `admin`.
-9. Builds and starts the Compose application.
+2. Prompts for a host port (default 3004) and validates its range.
+3. Installs Git, curl, Docker and the Docker Compose v2 plugin if missing.
+4. Enables and starts Docker.
+5. Clones the repository or fast-forwards a clean existing checkout.
+6. Creates `.env` only when absent; existing `.env` values and credentials are preserved, except the explicitly selected `APP_PORT`.
+7. Adds missing defaults without overwriting existing administrator credentials.
+8. Protects `.env` with mode 600.
+9. Validates Compose, builds and starts only the `customer-experience` service.
 10. Polls `/api/health` and prints the dashboard and portal URLs.
+
+The installer is not the routine update mechanism. Use `update.sh` for production updates. It never removes Docker volumes. If `.env` already exists, the installer does not reset the admin password.
 
 For a new installation behind a reverse proxy, choose a host port that is not already used. Configure the proxy separately; the installer does not configure DNS, TLS or Mailcow.
 
@@ -100,7 +102,7 @@ Then run:
 bash update.sh
 ```
 
-The updater fetches `origin/main`, only fast-forwards, validates Compose, builds the service, applies the update and waits for health. It does not delete the persistent volume or reset the database.
+The updater fetches `origin/main`, only fast-forwards, validates Compose, creates a consistent SQLite online backup from a running app container, builds the service, applies the update and waits for health. The backup is written to the repository's ignored `backups/` directory with mode 600; the seven newest pre-update backups are retained. It does not delete the persistent volume or reset the database. If the health check fails, it prints service status and logs; the pre-update database backup remains available for a controlled recovery.
 
 Do not run `install.sh` as an update command. Do not run `reset-data.sh` as a deployment or repair command.
 
@@ -182,7 +184,7 @@ Finally, sign in to the browser dashboard and confirm that existing feedback rec
 
 The app uses SQLite in WAL mode. Do not copy only the live database file while writes may be in progress; committed pages may still be in the WAL file.
 
-A safe approach is to use SQLite's online backup API from inside the running application container. This example creates the backup under the persistent data directory; copy it off-host promptly and protect it because it contains customer contact data.
+A safe approach is to use SQLite's online backup API from inside the running application container. The `update.sh` script now automatically creates a consistent pre-update backup in the host repository's `backups/` directory. Keep separate encrypted off-host backups as well; local backups do not protect against host or disk failure.
 
 ```bash
 cd /mnt/storage/appdata/jayalakshmi-customer-experience
@@ -201,7 +203,7 @@ For a restore, stop writes, preserve a separate copy of the current database, re
 
 ## 9. Destructive reset — never as routine troubleshooting
 
-`reset-data.sh` is destructive. It runs `docker compose down -v` and removes the Compose-managed data volume. This permanently deletes feedback, case history, analytics, showroom records, admin credentials, departments, staff accounts and persistent branding. It reseeds `admin` / `admin`.
+`reset-data.sh` is deliberately destructive. It requires two explicit confirmations, validates the expected Compose service and the exact named `/data` volume, creates a protected SQLite online backup in `backups/`, then stops/removes only the Customer Experience container and deletes only that validated data volume. It recreates the app with a clean database seeded with `admin` / `admin`. The backup still contains the old customer data and must be secured/retained or securely deleted under company policy. Never use this script for routine troubleshooting.
 
 Do not use it to fix authentication, SQL, dashboard loading, API or deployment problems. Back up and obtain explicit approval before any intentional data reset.
 
