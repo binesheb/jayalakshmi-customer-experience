@@ -114,6 +114,14 @@ Copy `.env.example` to `.env` only if configuring manually. Set a unique strong 
 Business-facing settings are in `frontend/config.js`. Verify the Google review URL against the official Palarivattom Business Profile before launch. WhatsApp customer-care number is configured as `919745064646`.
 
 
+## Company branding and administrator notifications
+
+Sign in to the admin dashboard and open **Settings**. Upload the company logo (PNG, JPG or WebP) and favicon (PNG or ICO); each file must be 5 MB or smaller. The logo is applied to the admin dashboard, customer portal and department case-management header. The favicon is applied across those pages. Uploading a replacement replaces the previous asset of that type.
+
+Brand assets are stored under the application's persistent data directory at `/data/branding` (the Docker volume's `branding` subdirectory), not in the container image or repository. They therefore survive normal image rebuilds and container replacement while the named volume is retained. The public branding configuration is available at `/api/branding`; uploads require administrator authentication.
+
+Toast alerts are controlled from **Settings → Notification settings**. New customer feedback submissions and administrator case assignment/status changes create notifications. The dashboard checks for new notifications every 5 seconds while the admin session is open. Use **Send test notification** to verify the notification pipeline; the test should appear as a toast within approximately 5 seconds when toast alerts are enabled. The notification bell retains history when toast alerts are disabled. Page views, star selections and outbound link clicks remain analytics events and do not create toast alerts.
+
 ## Department case management
 
 Open `/userlogin` for the separate department login and case workspace. It uses separate department accounts; the existing system-admin dashboard login remains unchanged.
