@@ -11,6 +11,34 @@ INSTALL_DIR="${INSTALL_DIR:-$DEFAULT_INSTALL_DIR}"
 BRANCH="${INSTALL_BRANCH:-main}"
 
 if [[ "${EUID}" -ne 0 ]]; then echo "Run with sudo: sudo bash install.sh"; exit 1; fi
+
+# Collect operator settings before changing the host.
+while true; do
+  read -r -p "Application host port (1-65535): " APP_PORT_INPUT
+  if [[ "$APP_PORT_INPUT" =~ ^[0-9]{1,5}$ ]] && (( APP_PORT_INPUT >= 1 && APP_PORT_INPUT <= 65535 )); then break; fi
+  echo "Enter a valid TCP port between 1 and 65535."
+done
+while true; do
+  read -r -p "Admin username: " ADMIN_USERNAME_INPUT
+  if [[ "$ADMIN_USERNAME_INPUT" =~ ^[A-Za-z0-9._@-]{3,64}$ ]]; then break; fi
+  echo "Use 3-64 characters: letters, numbers, dot, underscore, @ or hyphen."
+done
+while true; do
+  read -r -s -p "Admin password (12-128 characters; no spaces): " ADMIN_PASSWORD_INPUT; echo
+  if [[ "$ADMIN_PASSWORD_INPUT" =~ ^[A-Za-z0-9!%+=,:._@-]{12,128}$ ]]; then
+    read -r -s -p "Confirm admin password: " ADMIN_PASSWORD_CONFIRM; echo
+    [[ "$ADMIN_PASSWORD_INPUT" == "$ADMIN_PASSWORD_CONFIRM" ]] && break
+    echo "Passwords do not match. Try again."
+  else
+    echo "Use 12-128 characters from A-Z, a-z, 0-9 and ! % + = , : . _ @ -."
+  fi
+done
+unset ADMIN_PASSWORD_CONFIRM
+if command -v python3 >/dev/null 2>&1; then
+  if ! APP_PORT_CHECK="$APP_PORT_INPUT" python3 -c 'import os,socket,sys; s=socket.socket(); s.bind(("0.0.0.0",int(os.environ["APP_PORT_CHECK"]))); s.close()' 2>/dev/null; then
+    echo "Port $APP_PORT_INPUT is already in use. Choose another port; nothing has been installed." >&2; exit 1
+  fi
+fi
 PACKAGES=()
 command -v git >/dev/null || PACKAGES+=(git)
 command -v curl >/dev/null || PACKAGES+=(curl)
@@ -42,35 +70,28 @@ else
 fi
 cd "$INSTALL_DIR"
 
-FIRST_INSTALL="false"
+FIRST_INSTALL="true"
 umask 077
-if [[ ! -f .env ]]; then
-  if [[ -f .env.example ]]; then cp .env.example .env; else touch .env; fi
-  FIRST_INSTALL="true"
-fi
-
-# Add missing settings and replace the example password with a unique secret.
-set_env_default() {
-  local key="$1" value="$2" current
+touch .env
+set_env_value() {
+  local key="$1" value="$2" tmp
+  tmp="$(mktemp)"
   if grep -q "^${key}=" .env; then
-    current="$(sed -n "s/^${key}=//p" .env | tail -n1 | tr -d "\r")"
-    if [[ -z "$current" || "$current" == "CHANGE-THIS-TO-A-LONG-RANDOM-PASSWORD" ]]; then
-      sed -i "s|^${key}=.*|${key}=${value}|" .env
-    fi
+    awk -v key="$key" -v value="$value" 'BEGIN { FS=OFS="=" } $1==key { $0=key "=" value; found=1 } { print } END { if (!found) print key "=" value }' .env > "$tmp"
   else
-    printf "%s=%s\n" "$key" "$value" >> .env
+    cat .env > "$tmp"; printf '%s=%s\n' "$key" "$value" >> "$tmp"
   fi
+  cat "$tmp" > .env; rm -f "$tmp"
 }
-BOOTSTRAP_PASSWORD="$(openssl rand -hex 24 2>/dev/null || od -An -N24 -tx1 /dev/urandom | tr -d " \n")"
-set_env_default ADMIN_USERNAME admin
-set_env_default ADMIN_PASSWORD "$BOOTSTRAP_PASSWORD"
-set_env_default APP_PORT 3004
-set_env_default APP_TIMEZONE Asia/Kolkata
+set_env_value APP_PORT "$APP_PORT_INPUT"
+set_env_value ADMIN_USERNAME "$ADMIN_USERNAME_INPUT"
+set_env_value ADMIN_PASSWORD "$ADMIN_PASSWORD_INPUT"
+set_env_value APP_TIMEZONE "${APP_TIMEZONE:-Asia/Kolkata}"
+unset ADMIN_PASSWORD_INPUT
 chmod 600 .env
 
 docker compose up -d --build
-PORT="$(sed -n 's/^APP_PORT=//p' .env | tail -n1)"
-PORT="${PORT:-3004}"
+PORT="$APP_PORT_INPUT"
 for attempt in $(seq 1 40); do
   if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null; then
     echo "Customer Experience is healthy on port $PORT."
@@ -82,9 +103,9 @@ for attempt in $(seq 1 40); do
       echo " FIRST-INSTALL ADMIN LOGIN"
       echo "============================================================"
       echo "Username: $(sed -n 's/^ADMIN_USERNAME=//p' .env | tail -n1)"
-      echo "Password: $(sed -n 's/^ADMIN_PASSWORD=//p' .env | tail -n1)"
+      echo "Password: (not displayed; use the password entered during installation)"
       echo "Login URL: http://SERVER-IP:$PORT/"
-      echo "IMPORTANT: Store this password securely. Change it if it has been shared."
+      echo "IMPORTANT: Store the password you entered securely."
       echo "Credentials are stored in $INSTALL_DIR/.env (mode 600)."
       echo "============================================================"
     fi
