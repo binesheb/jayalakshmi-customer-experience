@@ -74,12 +74,19 @@
   document.getElementById("feedback-form").addEventListener("submit", async event => {
     event.preventDefault();
     const message = document.getElementById("feedback-message").value.trim();
+    const phone = document.getElementById("customer-phone").value.trim();
+    const phoneDigits = phone.replace(/\\D/g, "");
+    if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+      status.textContent = "Please enter a valid phone number so our Customer Care team can contact you.";
+      document.getElementById("customer-phone").focus();
+      return;
+    }
     if (message.length < 5) return;
     if (!rating) { status.textContent = "Please select a star rating before submitting."; return; }
     status.textContent = "Submitting…";
     const body = {showroom:slug, rating, message,
       customer_name:document.getElementById("customer-name").value.trim(),
-      phone:document.getElementById("customer-phone").value.trim()};
+      phone};
     try {
       const response = await fetch("/api/feedback", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const data = await response.json();
