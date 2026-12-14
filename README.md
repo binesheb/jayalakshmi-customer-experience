@@ -10,7 +10,8 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 - WhatsApp support remains available to every visitor through the Contact Customer Care link.
 - Customer feedback submission with optional name and mandatory contact phone number.
 - SQLite persistence on a Docker named volume.
-- System admin dashboard protected by HTTP Basic authentication.\n- Separate department case portal at `/casemgmt` with individual accounts and role-based case access.
+- System admin dashboard protected by HTTP Basic authentication.
+- Separate department case portal at `/casemgmt` with individual accounts and role-based case access.
 - Case workflow: pending → assigned → in progress → resolved.
 - Showroom, campaign and QR attribution in event records.
 - Health endpoint and repeatable Ubuntu/Docker installer.
@@ -128,7 +129,12 @@ Business-facing settings are in `frontend/config.js`. Verify the Google review U
 | POST | `/api/feedback` | Public | Submit a customer feedback case |
 | GET | `/api/admin/summary` | Admin | Event/rating/case summary |
 | GET | `/api/admin/cases` | Admin | List feedback cases |
-| PATCH | `/api/admin/cases/{reference}` | System Admin | Assign/update case status |\n| POST | `/api/casemgmt/login` | Public login | Create department session |\n| GET | `/api/casemgmt/cases` | Department account | List cases within role scope |\n| PATCH | `/api/casemgmt/cases/{reference}` | Department account + CSRF | Update an authorised case |\n| POST | `/api/admin/casemgmt/departments` | System Admin | Create department |\n| POST | `/api/admin/casemgmt/users` | System Admin | Create department account |
+| PATCH | `/api/admin/cases/{reference}` | System Admin | Assign/update case status |
+| POST | `/api/casemgmt/login` | Public login | Create department session |
+| GET | `/api/casemgmt/cases` | Department account | List cases within role scope |
+| PATCH | `/api/casemgmt/cases/{reference}` | Department account + CSRF | Update an authorised case |
+| POST | `/api/admin/casemgmt/departments` | System Admin | Create department |
+| POST | `/api/admin/casemgmt/users` | System Admin | Create department account |
 
 Events: `page_view`, `rating_selected`, `google_review_click`, `whatsapp_support_click`, `feedback_submitted`.
 
