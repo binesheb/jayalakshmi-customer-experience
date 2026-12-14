@@ -20,10 +20,10 @@ input,select{width:100%;border:1px solid #ddd5d8;border-radius:8px;padding:11px 
 @media(max-width:600px){.wrap{padding:18px 12px 35px}.header-note{display:none}.insights{grid-template-columns:1fr}.status-grid{grid-template-columns:repeat(2,1fr)}.form-grid{grid-template-columns:1fr}.filters{align-items:stretch}.filters .field,.filters select{width:100%}.metric{min-height:108px;padding:14px}.metric strong{font-size:26px}.panel{padding:15px}.brand{gap:10px}.mark{width:39px;height:39px}}
 </style></head>
 <body><main class="wrap">
-<header><div class="brand"><div class="mark">JS</div><div><div class="eyebrow">JAYALAKSHMI SILKS</div><h1>Customer Experience</h1></div></div><div class="header-actions"><span class="header-note">Showroom feedback & service operations</span><button id="refresh" class="secondary hidden">↻ Refresh</button><button id="logout" class="secondary hidden">Log out</button></div></header>
+<header><div class="brand"><div class="mark">JS</div><div><div class="eyebrow">JAYALAKSHMI SILKS</div><h1>Customer Experience</h1></div></div><div class="header-actions"><span class="header-note">Showroom feedback & service operations</span><button id="profile-management" class="secondary hidden" type="button">Profile management</button><button id="refresh" class="secondary hidden">↻ Refresh</button><button id="logout" class="secondary hidden">Log out</button></div></header>
 <section id="login" class="login"><form id="login-form"><div class="eyebrow">ADMINISTRATION</div><h2>Welcome back</h2><p class="muted">Sign in to monitor customer feedback, showroom performance and resolution progress.</p><label for="username">Username</label><input id="username" autocomplete="username" required><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required><p id="login-error" class="error" role="alert"></p><button id="sign-in" type="submit" style="width:100%">Sign in to dashboard</button></form></section>
 <section id="dashboard" class="hidden">
-<section class="panel" id="admin-account-panel"><div class="section-head"><div><h2>Administrator account</h2><p class="muted">Change the default login after your first sign-in.</p></div><span class="section-tag">Account security</span></div>
+<section class="panel hidden" id="admin-account-panel"><div class="section-head"><div><h2>Administrator account</h2><p class="muted">Manage your administrator username and password.</p></div><span class="section-tag">Account security</span></div>
 <form id="admin-credentials-form"><div class="form-grid">
 <div class="field"><label for="admin-new-username">NEW USERNAME</label><input id="admin-new-username" required minlength="3" maxlength="64" pattern="[A-Za-z0-9._@-]+" value="admin"></div>
 <div class="field"><label for="admin-new-password">NEW PASSWORD</label><input id="admin-new-password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="At least 12 characters"></div>
@@ -69,7 +69,7 @@ input,select{width:100%;border:1px solid #ddd5d8;border-radius:8px;padding:11px 
 let auth="";
 const $=id=>document.getElementById(id);
 function basicAuth(username,password){const bytes=new TextEncoder().encode(username+":"+password);let binary="";for(const byte of bytes)binary+=String.fromCharCode(byte);return btoa(binary);}
-function showDashboard(){$("login").classList.add("hidden");$("dashboard").classList.remove("hidden");$("refresh").classList.remove("hidden");$("logout").classList.remove("hidden");load();}
+function showDashboard(){$("login").classList.add("hidden");$("dashboard").classList.remove("hidden");$("profile-management").classList.remove("hidden");$("refresh").classList.remove("hidden");$("logout").classList.remove("hidden");load();}
 async function api(url,options={}){const r=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:"Basic "+auth}});if(r.status===401)throw Error("Authentication failed");if(!r.ok)throw Error("Request failed ("+r.status+")");return r.json();}
 $("login-form").onsubmit=async e=>{e.preventDefault();$("sign-in").disabled=true;$("login-error").textContent="Signing in…";auth=basicAuth($("username").value.trim(),$("password").value);try{await api("/api/admin/summary");$("login-error").textContent="";showDashboard();}catch(e){auth="";$("login-error").textContent=e.message==="Authentication failed"?"Invalid username or password.":"Unable to reach the dashboard. Please try again."; }finally{$("sign-in").disabled=false;}};
 $("admin-credentials-form").onsubmit=async e=>{
@@ -88,7 +88,8 @@ $("admin-credentials-form").onsubmit=async e=>{
   status.textContent="Administrator login updated. Use the new credentials next time you sign in.";
  }catch(err){status.textContent=err.message;}
 };
-$("logout").onclick=()=>{auth="";$("dashboard").classList.add("hidden");$("login").classList.remove("hidden");$("refresh").classList.add("hidden");$("logout").classList.add("hidden");$("password").value="";};
+$("profile-management").onclick=()=>{const panel=$("admin-account-panel");panel.classList.toggle("hidden");if(!panel.classList.contains("hidden"))panel.scrollIntoView({behavior:"smooth",block:"start"});};
+$("logout").onclick=()=>{auth="";$("dashboard").classList.add("hidden");$("login").classList.remove("hidden");$("profile-management").classList.add("hidden");$("admin-account-panel").classList.add("hidden");$("refresh").classList.add("hidden");$("logout").classList.add("hidden");$("password").value="";};
 $("refresh").onclick=load;$("period").onchange=load;$("showroom").onchange=load;
 async function load(){try{await loadShowrooms();await loadDepartmentAdmin();const q=new URLSearchParams({days:$("period").value});if($("showroom").value)q.set("showroom",$("showroom").value);const [s,c]=await Promise.all([api("/api/admin/summary?"+q),api("/api/admin/cases?"+($("showroom").value?"showroom="+encodeURIComponent($("showroom").value):""))]);renderSummary(s);renderCases(c.cases);}catch(e){$("cases").textContent=e.message;}}
 async function loadShowrooms(){
