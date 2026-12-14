@@ -111,7 +111,8 @@ def init_db() -> None:
           expires_at TEXT NOT NULL,
           created_at TEXT NOT NULL
         );
-\n        CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
+
+        CREATE INDEX IF NOT EXISTS idx_events_created ON events(created_at);
         CREATE INDEX IF NOT EXISTS idx_events_showroom ON events(showroom);
         CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at);
         CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status);
@@ -159,8 +160,12 @@ def init_db() -> None:
         conn.execute("UPDATE events SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE feedback SET showroom='pvm' WHERE showroom='palarivattom'")
         conn.execute("UPDATE showrooms SET name='Jayalakshmi Silks MG Road Kochi' WHERE code='COK' AND slug='cok'")
-        # Retire the duplicate/obsolete MG Road Ernakulam entry without deleting historical feedback.
-        conn.execute("UPDATE showrooms SET active=0 WHERE code='MG-ROAD' OR slug='mg-road'")
+        # Remove the mistakenly seeded MG Road Ernakulam showroom. Feedback and
+        # analytics rows are retained; only the invalid directory identity is removed.
+        invalid_showrooms = conn.execute("SELECT id FROM showrooms WHERE code='MG-ROAD' OR slug='mg-road'").fetchall()
+        for invalid in invalid_showrooms:
+            conn.execute("DELETE FROM showroom_aliases WHERE showroom_id=?", (invalid["id"],))
+            conn.execute("DELETE FROM showrooms WHERE id=?", (invalid["id"],))
         # Default Google Business Profile Place IDs. Only fill blank values so
         # IDs explicitly maintained by an administrator are never overwritten.
         default_business_ids = {
@@ -572,6 +577,15 @@ def admin_create_department(payload: DepartmentCreate, _: str=Depends(admin)):
             raise HTTPException(409,"Department already exists.")
     return {"created":True,"department_id":cur.lastrowid,"name":payload.name.strip()}
 
+@app.get("/api/admin/casemgmt/users")
+def admin_list_department_users(_: str=Depends(admin)):
+    with db() as conn:
+        rows=conn.execute(
+            "SELECT u.id,u.username,u.display_name,u.role,u.department_id,d.name AS department,u.active,u.created_at "
+            "FROM department_users u JOIN departments d ON d.id=u.department_id ORDER BY d.name,u.display_name"
+        ).fetchall()
+    return {"users":[dict(x) for x in rows]}
+
 @app.get("/api/admin/casemgmt/departments")
 def admin_list_departments(_: str=Depends(admin)):
     with db() as conn:
@@ -596,7 +610,9 @@ def admin_create_department_user(payload: DepartmentUserCreate, _: str=Depends(a
 def casemgmt_page():
     return FileResponse(FRONTEND_DIR / "casemgmt.html")
 
-\n@app.get("/")\ndef dashboard():
+
+@app.get("/")
+def dashboard():
     return FileResponse(FRONTEND_DIR / "admin.html")
 
 
