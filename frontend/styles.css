@@ -20,3 +20,16 @@ form label{display:block;font-size:12px;font-weight:700;margin:13px 0 6px}input,
 .form-status{font-size:12px;line-height:1.5;color:var(--wine);text-align:center;min-height:18px}
 footer{text-align:center;padding:24px 8px 0;color:var(--wine);font-size:12px;font-weight:600}.footer-small{font-size:10px;font-weight:400;color:var(--muted);margin:6px 0 0}
 @media(max-width:480px){.page-shell{width:min(100% - 22px,620px);padding-top:17px}.brand{padding-bottom:18px}.hero{padding:28px 18px 22px}.star{font-size:34px}.feedback-form{padding:23px 18px}.promise{padding:17px}}
+
+[hidden]{display:none!important}
+.success-screen{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:42px 34px;box-shadow:0 12px 40px #4215260a;text-align:center}
+.success-mark{width:68px;height:68px;margin:0 auto 22px;border-radius:50%;display:grid;place-items:center;background:#eaf5ed;color:#247443;font-size:36px;font-weight:700}
+.success-screen .eyebrow{margin-bottom:14px}
+.success-screen h1{font-size:clamp(28px,6vw,38px)}
+.success-lead{font-size:17px;font-weight:700;color:var(--wine);margin:14px 0 8px}
+.success-copy{max-width:430px;margin:0 auto;color:var(--muted);font-size:14px;line-height:1.75}
+.success-details{display:grid;gap:7px;margin:26px auto 0;padding:18px;background:#fcf9f6;border:1px solid #f1e9e2;border-radius:12px;max-width:390px}
+.success-details span{font-size:10px;font-weight:700;letter-spacing:1.5px;color:var(--muted);margin-top:4px}
+.success-details strong{font-size:16px;color:var(--wine-dark);overflow-wrap:anywhere}
+.success-note{font-size:11px;line-height:1.6;color:var(--muted);margin:18px 0 0}
+@media(max-width:480px){.success-screen{padding:34px 20px}}
