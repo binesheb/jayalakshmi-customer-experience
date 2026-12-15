@@ -61,3 +61,39 @@ The installer, application startup/database initialization, selected public endp
 - **Remediation:** Bind the application service to loopback when only a reverse proxy should reach it, or document and enforce an explicit trusted ingress boundary. Verify host firewall, TLS termination, proxy forwarding and allowed origins. Do not block legitimate public customer feedback.
 - **Verification:** external direct-port access is denied; approved HTTPS ingress works; TLS, host firewall and proxy headers are verified on the actual deployment; public feedback abuse controls remain effective.
 - **Residual risk:** Live host firewall and production reachability remain NOT ASSESSED.
+
+
+## 2026-12-16 reassessment additions
+
+### CX-OPS-001 — High — Update can proceed without a pre-update database backup
+
+- **Status:** OPEN.
+- **Confidence:** High.
+- **Affected file:** `update.sh`.
+- **Evidence:** When the expected application container is not present or not running, the updater logs that it is skipping the automatic pre-update database backup. It then continues through fast-forward, image build and service recreation. The application is stateful and startup may apply schema migrations.
+- **Impact:** A migration or startup regression can leave the persistent SQLite database without a pre-change recovery point.
+- **Remediation:** Fail closed for stateful deployment when the application database cannot be backed up consistently. Permit an alternative only when an independently verified backup identifier and restore point are explicitly supplied. Never silently proceed without a recovery point.
+- **Verification:** Test missing container, stopped container, missing database, failed SQLite online backup, unwritable backup directory and successful backup paths. Confirm deployment stops before code migration when backup cannot be verified; perform an isolated restore test.
+- **Residual risk:** Live database volume and actual off-host backup configuration were not inspected.
+
+### CX-OPS-002 — High — Independent backup and restore capability not established
+
+- **Status:** NOT ASSESSED.
+- **Confidence:** Medium.
+- **Affected assets:** SQLite customer feedback, department cases/accounts, showroom configuration, analytics and branding assets.
+- **Evidence:** The repository documents pre-update backups under the installation directory. The inspected files do not establish an encrypted off-host backup target, independent retention, restore monitoring or a completed restore rehearsal.
+- **Impact:** Loss or corruption of the production host/storage could remove both the database and its same-host recovery copies.
+- **Remediation:** Define RPO/RTO; implement encrypted, access-controlled off-host backups covering the SQLite database and required branding/configuration; alert on failures; periodically restore to an isolated environment.
+- **Verification:** Produce a dated restore report showing row-count/integrity checks, application startup and functional feedback/case workflows in the isolated environment.
+- **Residual risk:** External backup services and host configuration were not accessed; no claim is made that such backups do not exist.
+
+### CX-GOV-001 — Low — Duplicate CX-SEC-003 entry in canonical register
+
+- **Status:** OPEN.
+- **Confidence:** High.
+- **Affected file:** `SECURITY-REMEDIATION-ROADMAP.md`.
+- **Evidence:** The CX-SEC-003 section appears twice with identical text.
+- **Impact:** Duplicated remediation records can drift and confuse audit status.
+- **Remediation:** Retain one canonical CX-SEC-003 record and its evidence; keep `docs/SECURITY-ROADMAP.md` as the legacy pointer.
+- **Verification:** Search the canonical register and confirm exactly one section per stable finding ID; confirm all original evidence and remediation content remains.
+- **Residual risk:** Documentation consistency only.
