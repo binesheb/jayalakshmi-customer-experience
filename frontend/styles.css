@@ -33,3 +33,16 @@ footer{text-align:center;padding:24px 8px 0;color:var(--wine);font-size:12px;fon
 .success-details strong{font-size:16px;color:var(--wine-dark);overflow-wrap:anywhere}
 .success-note{font-size:11px;line-height:1.6;color:var(--muted);margin:18px 0 0}
 @media(max-width:480px){.success-screen{padding:34px 20px}}
+
+/* Optional rating prompt shown only when the feedback form is submitted without a rating. */
+.rating-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(31,17,22,.62);backdrop-filter:blur(4px)}
+.rating-dialog{position:relative;width:min(100%,440px);padding:34px 26px 26px;background:#fff;border-radius:18px;box-shadow:0 24px 80px #18091055;text-align:center}
+.rating-dialog-close{position:absolute;top:10px;right:14px;border:0;background:transparent;color:var(--muted);font-size:28px;line-height:1;cursor:pointer;padding:5px}
+.rating-dialog h2{font-family:'Playfair Display',Georgia,serif;color:var(--wine-dark);font-size:25px;line-height:1.2;margin:12px 0}
+.rating-dialog p:not(.eyebrow){font-size:13px;line-height:1.65;color:var(--muted);margin:0 auto;max-width:340px}
+.overlay-stars{display:flex;justify-content:center;gap:10px;margin:22px 0}
+.overlay-star{border:0;background:transparent;color:var(--gold);font-size:42px;line-height:1;padding:4px;cursor:pointer;transition:transform .15s}
+.overlay-star:hover,.overlay-star:focus-visible{transform:scale(1.15);outline:2px solid #c79b5080;outline-offset:3px;border-radius:6px}
+.continue-unrated{width:100%;background:#fff;color:var(--wine);border:1px solid #d9c4ca}
+.continue-unrated:hover{background:#faf6f5}
+@media(max-width:420px){.rating-dialog{padding:32px 18px 22px}.overlay-star{font-size:36px;gap:6px}}
