@@ -93,3 +93,52 @@ Findings below are carried forward from code/configuration review. They remain o
 | CX-SEC-003 | Medium | Public event/feedback APIs can create event rows and admin notifications without authentication. | Rate limits, payload limits, abuse monitoring, bounded retention and legitimate-feedback regression tests. | OPEN |
 
 Preserve existing production credentials and data during remediation. Do not mark the current production account compromised based only on fresh-install defaults.
+
+
+## Fresh source reassessment — 2026-12-16
+
+### Evidence scope
+
+Fresh inventory returned 55 accessible repositories (43 public, 12 private; 0 archived and 0 zero-size in this response). This repository's recursive `main` tree contained 33 entries and GitHub reported `truncated=false`.
+
+Inspected: `README.md`, `app/main.py`, `docker-compose.yml`, `install.sh`, `update.sh`, `reset-data.sh`, `.env.example`, `.github/workflows/build.yml`, `frontend/config.js`, `docs/INSTALLATION.md`, `docs/TROUBLESHOOTING.md`, this roadmap, `SECURITY-REMEDIATION-ROADMAP.md` and the legacy security-roadmap pointer.
+
+### Confirmed project context and documentation consistency
+
+The README describes a production customer-feedback and department case-management service with a SQLite database on a named Docker volume. It documents a public HTTPS reverse-proxy endpoint and says host port 3004 should remain private. Customer records include optional name, phone and feedback message; department accounts and case records are also stored. The project is stateful and handles customer personal data.
+
+The README says fresh installation seeds `admin/admin`; `install.sh` writes those literal values into a new `.env` and adds them if absent; `docker-compose.yml` independently falls back to `admin/admin`. This is consistent across those files but unsafe for a publicly reachable production application. `app/main.py` defaults the username to `admin` and the password to an empty string when environment variables are absent; the Compose fallback supplies the predictable password in the documented deployment path. The installer chmods `.env` to 0600, which is positive but does not make a known default safe.
+
+The README and deployment guide describe port 3004 as private/reverse-proxy upstream, but Compose publishes `"${APP_PORT}:8000"` without an explicit host IP. This confirms all-interface publication in the Compose declaration; actual external reachability depends on host firewall, routing and proxy configuration and remains NOT ASSESSED.
+
+The update script creates a SQLite online backup only when the old application container is running. If the container is absent or stopped, it logs that backup was skipped and continues with the code update/build/start path. The backup is stored under the same installation directory on the production host; no off-host copy or tested restore evidence was established in the inspected repository.
+
+### Findings and linked tasks
+
+| ID | Severity | Confidence | Status | Evidence and impact | Remediation / acceptance criteria | Residual risk |
+|---|---|---|---|---|---|---|
+| CX-SEC-001 | High | High | OPEN | `install.sh` seeds `ADMIN_USERNAME=admin` and `ADMIN_PASSWORD=admin`; `docker-compose.yml` repeats these fallback values. README and installation guide publish the fresh-install credential. A fresh deployment exposed before password change is vulnerable to takeover. | Generate a unique cryptographically random initial secret, store only in a protected one-time handoff file, fail closed if absent, require setup completion/password change, and test two fresh installs produce different credentials with no secret in logs/image/Git. Preserve existing database credentials on upgrades. | Existing production credential state was not inspected; do not infer it uses the default. |
+| CX-SEC-002 | Medium | High for code/config; live exposure NOT ASSESSED | OPEN | `docker-compose.yml` publishes `"${APP_PORT}:8000"` without a loopback bind. This can bypass intended reverse-proxy TLS, headers, limits and logging if host firewall allows access. | Bind to loopback if Mailcow proxy is the only ingress, or document/enforce a trusted ingress network. Validate Compose, test direct host/LAN/external access and confirm public HTTPS still works. | Actual host firewall and reachability not inspected. |
+| CX-SEC-003 | Medium | High | OPEN | `app/main.py` exposes unauthenticated public `/api/events` and `/api/feedback` submission paths that persist rows and notifications. | Keep legitimate customer feedback public but implement per-IP/showroom throttling, body/rate limits, bounded analytics retention, abuse monitoring and regression tests. | Live abuse rate and production impact not measured. |
+| CX-OPS-001 | High | High | OPEN | `update.sh` explicitly skips its automatic SQLite pre-update backup if the old container is absent or stopped, then continues with fast-forward/build/deploy. This can allow startup migrations without a pre-change backup. | Fail closed for stateful updates when a consistent backup cannot be produced or an independently verified recovery point is supplied. Add tests for stopped/missing container, missing DB, failed backup and healthy backup. Require restore evidence before migration release. | Current host volume and independent backup status not inspected. |
+| CX-OPS-002 | High | Medium | NOT ASSESSED | Repository docs describe pre-update backups under the same install directory. No off-host backup target, retention policy, encryption evidence or restore rehearsal is established by the inspected files. | Define RPO/RTO, encrypted off-host backup, access restrictions, retention, alerting and scheduled isolated restore tests. | Production backup infrastructure was not accessed; absence in repo does not prove no external backup exists. |
+| CX-GOV-001 | Low | High | OPEN | `SECURITY-REMEDIATION-ROADMAP.md` repeats the CX-SEC-003 section twice; the legacy `docs/SECURITY-ROADMAP.md` correctly points to the canonical register. | Remove the duplicate section from the canonical register while preserving the original finding and history; keep the legacy pointer as a pointer only. Validate unique finding IDs. | No functional security impact; duplicate wording can cause status drift. |
+
+### Quality gates and assurance mapping
+
+- NIST SSDF 1.1: PO.1/PO.3 (roles and risk), PS.1/PS.2 (protect software and release artifacts), PW.4/PW.7 (secure code and review), RV.1/RV.2 (vulnerability response).
+- OWASP ASVS 5.0.0 Level 2 is the provisional target for the authenticated admin and department web/API surface; public feedback endpoints need abuse/rate-limit and input-validation controls, not blanket authentication that would break customer submission.
+- CWE mappings: CX-SEC-001 CWE-798/CWE-521; CX-SEC-002 CWE-668/CWE-923; CX-SEC-003 CWE-400/CWE-770; CX-OPS-001 CWE-703/CWE-754 (unsafe recovery failure handling).
+- SLSA/OpenSSF: pin Actions to full SHAs, explicit job permissions, dependency lock and provenance/SBOM.
+- Stateful release gates: successful consistent backup, independent recovery point, isolated restore, migration test, health check and rollback rehearsal.
+- Required CI improvements: Python tests, API authorization/abuse tests, shell syntax and ShellCheck for scripts, secret scan, dependency/SCA and license checks, Docker/Compose configuration checks, SBOM and provenance where feasible.
+
+### Verification limits
+
+The tree was complete and targeted files above were retrieved. No code, tests, shell scripts, container build, SCA/secret scan, database, live server, reverse proxy, firewall, or backup target was executed or inspected. No finding is VERIFIED. No production data, credentials, network configuration or service was changed.
+
+### Review log
+
+| Date | Result |
+|---|---|
+| 2026-12-16 | Refreshed 55-repository inventory; complete 33-entry tree and targeted application/deployment/recovery review; added one operational finding, one NOT ASSESSED backup item and one governance cleanup item. |
