@@ -86,7 +86,7 @@ def init_db() -> None:
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           reference TEXT NOT NULL UNIQUE,
           showroom TEXT NOT NULL,
-          rating INTEGER NOT NULL CHECK(rating BETWEEN 1 AND 5),
+          rating INTEGER CHECK(rating BETWEEN 1 AND 5),
           message TEXT NOT NULL,
           customer_name TEXT NOT NULL DEFAULT '',
           phone TEXT NOT NULL DEFAULT '',
@@ -173,6 +173,19 @@ def init_db() -> None:
         else:
             default_department_id = default_dept["id"]
         conn.execute("UPDATE feedback SET department_id=? WHERE department_id IS NULL", (default_department_id,))
+        # Migrate legacy feedback tables to permit a missing star rating.
+        feedback_info = conn.execute("PRAGMA table_info(feedback)").fetchall()
+        rating_info = next((column for column in feedback_info if column["name"] == "rating"), None)
+        if rating_info and rating_info["notnull"]:
+            conn.execute("CREATE TABLE feedback_new (id INTEGER PRIMARY KEY AUTOINCREMENT, reference TEXT NOT NULL UNIQUE, showroom TEXT NOT NULL, rating INTEGER CHECK(rating BETWEEN 1 AND 5), message TEXT NOT NULL, customer_name TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', assigned_to TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, first_response_at TEXT, resolved_at TEXT, internal_note TEXT NOT NULL DEFAULT '', department_id INTEGER REFERENCES departments(id))")
+            conn.execute("INSERT INTO feedback_new (id,reference,showroom,rating,message,customer_name,phone,status,assigned_to,created_at,first_response_at,resolved_at,internal_note,department_id) SELECT id,reference,showroom,rating,message,customer_name,phone,status,assigned_to,created_at,first_response_at,resolved_at,internal_note,department_id FROM feedback")
+            conn.execute("DROP TABLE feedback")
+            conn.execute("ALTER TABLE feedback_new RENAME TO feedback")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback(created_at)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_status ON feedback(status)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_showroom_created ON feedback(showroom, created_at)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_created_status ON feedback(created_at, status)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_feedback_open_showroom_created ON feedback(showroom, created_at) WHERE status != 'resolved'")
         # Backward-compatible migration for existing SQLite databases.
         showroom_columns = {row["name"] for row in conn.execute("PRAGMA table_info(showrooms)").fetchall()}
         # Older installations may have a showrooms table without the
@@ -261,7 +274,7 @@ class EventIn(BaseModel):
 
 class FeedbackIn(BaseModel):
     showroom: str = Field(default="palarivattom", min_length=2, max_length=60)
-    rating: int = Field(ge=1, le=5)
+    rating: Optional[int] = Field(default=None, ge=1, le=5)
     message: str = Field(min_length=5, max_length=4000)
     customer_name: str = Field(default="", max_length=120)
     phone: str = Field(min_length=7, max_length=30)
@@ -559,8 +572,9 @@ def submit_feedback(payload: FeedbackIn):
             "INSERT INTO events(event_id,event_name,showroom,source,campaign,qr,rating,created_at) VALUES(?,?,?,?,?,?,?,?)",
             (str(uuid.uuid4()), "feedback_submitted", canonical_showroom, "portal", "", "", payload.rating, created_at),
         )
-        _notify(conn, "feedback_submitted", "New customer feedback", f"{showroom_name} · {payload.rating}/5 rating", reference, canonical_showroom, created_at)
-        if payload.rating <= 3:
+        rating_label = f"{payload.rating}/5 rating" if payload.rating is not None else "No star rating"
+        _notify(conn, "feedback_submitted", "New customer feedback", f"{showroom_name} · {rating_label}", reference, canonical_showroom, created_at)
+        if payload.rating is not None and payload.rating <= 3:
             _notify(conn, "low_rating", "Critical: low customer rating", f"{showroom_name} · {payload.rating}/5 rating · {reference}", reference, canonical_showroom, created_at)
     return {"accepted": True, "reference": reference, "showroom": canonical_showroom, "showroom_name": showroom_name,
             "message": "Thank you. Your feedback has been recorded."}
