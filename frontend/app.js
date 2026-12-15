@@ -88,6 +88,30 @@
   google.addEventListener("click", () => track("google_review_click", {rating}));
   whatsapp.addEventListener("click", () => track("whatsapp_support_click", {rating}));
 
+  const feedbackForm = document.getElementById("feedback-form");
+  const ratingOverlay = document.getElementById("rating-overlay");
+  const overlayStars = [...document.querySelectorAll(".overlay-star")];
+  let allowUnratedSubmit = false;
+  overlayStars.forEach(button => button.addEventListener("click", () => {
+    rating = Number(button.dataset.rating);
+    stars.forEach(star => {
+      const active = Number(star.dataset.rating) <= rating;
+      star.classList.toggle("is-selected", active);
+      star.setAttribute("aria-pressed", String(Number(star.dataset.rating) === rating));
+    });
+    hint.textContent = ["","Poor","Could be better","Good","Very good","Excellent"][rating] + " — thank you for sharing.";
+    track("rating_selected", {rating, source:"submit_prompt"});
+    ratingOverlay.hidden = true;
+    feedbackForm.requestSubmit();
+  }));
+  document.getElementById("continue-without-rating").addEventListener("click", () => {
+    allowUnratedSubmit = true;
+    ratingOverlay.hidden = true;
+    feedbackForm.requestSubmit();
+  });
+  document.getElementById("close-rating-overlay").addEventListener("click", () => {
+    ratingOverlay.hidden = true;
+  });
   document.getElementById("feedback-form").addEventListener("submit", async event => {
     event.preventDefault();
     const message = document.getElementById("feedback-message").value.trim();
@@ -99,6 +123,12 @@
       return;
     }
     if (message.length < 5) return;
+    if (rating === null && !allowUnratedSubmit) {
+      ratingOverlay.hidden = false;
+      document.getElementById("overlay-star-1").focus();
+      return;
+    }
+    allowUnratedSubmit = false;
     status.textContent = "Submitting…";
     const body = {showroom:slug, rating, message,
       customer_name:document.getElementById("customer-name").value.trim(),
