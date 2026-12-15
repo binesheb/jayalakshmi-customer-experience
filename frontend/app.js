@@ -99,7 +99,6 @@
       return;
     }
     if (message.length < 5) return;
-    if (!rating) { status.textContent = "Please select a star rating before submitting."; return; }
     status.textContent = "Submitting…";
     const body = {showroom:slug, rating, message,
       customer_name:document.getElementById("customer-name").value.trim(),
