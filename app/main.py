@@ -483,7 +483,7 @@ def submit_feedback(payload: FeedbackIn):
         canonical_showroom = showroom_row["slug"]
         showroom_name = showroom_row["name"]
         conn.execute(
-            "INSERT INTO feedback(reference,showroom,rating,message,customer_name,phone,created_at) VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO feedback(reference,showroom,rating,message,customer_name,phone,created_at,department_id) VALUES(?,?,?,?,?,?,?,(SELECT id FROM departments WHERE name='Customer Care'))",
             (reference, canonical_showroom, payload.rating, payload.message.strip(), payload.customer_name.strip(), payload.phone.strip(), created_at),
         )
         conn.execute(
