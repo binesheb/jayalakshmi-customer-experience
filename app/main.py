@@ -581,8 +581,16 @@ def submit_feedback(payload: FeedbackIn):
 
 
 @app.get("/api/admin/summary")
-def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days: int = Query(30, ge=1, le=365)):
-    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days: int = Query(0, ge=0, le=365)):
+    if days == 0:
+        # "Today" follows the company's India business timezone (Asia/Kolkata),
+        # with the boundary converted to UTC to match stored event timestamps.
+        india_offset = timedelta(hours=5, minutes=30)
+        india_now = datetime.now(timezone.utc) + india_offset
+        india_midnight_utc = india_now.replace(hour=0, minute=0, second=0, microsecond=0) - india_offset
+        since = india_midnight_utc.isoformat()
+    else:
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
     with db() as conn:
         where = "created_at >= ?"
         args: list = [since]
