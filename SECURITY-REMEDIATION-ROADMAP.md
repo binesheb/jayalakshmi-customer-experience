@@ -65,3 +65,18 @@ The following controls require additional implementation or independently record
 - **Open** means evidence is missing or the work is incomplete.
 
 A successful CI run does not certify the production host, reverse proxy, backup recovery or every security control. Production approval requires the critical/high gates above to be assessed, a tested restore, an approved data boundary and a controlled reverse-proxy cutover.
+
+
+## Reassessment — 2026-12-16
+
+### CX-SEC-010 — Frontend port published without explicit host-interface binding
+
+- **Severity:** High, conditional on host firewall and network topology.
+- **Confidence:** High for configuration semantics; production exposure NOT ASSESSED.
+- **Status:** OPEN.
+- **Evidence:** `docker-compose.yml`, line 63: `- "${APP_PORT:?Set APP_PORT in .env}:80"`. The published port has no explicit host IP. Docker can expose it on all host interfaces. The documented Mailcow upstream does not itself prove other interfaces are blocked.
+- **Impact:** Direct access may bypass assumptions about the reverse-proxy ingress boundary.
+- **Affected assets:** Customer feedback portal, admin dashboard, department case portal and host network boundary.
+- **Remediation:** Bind to an explicit interface compatible with Mailcow routing, or enforce a narrow firewall ingress policy. Do not change the live host without a tested change/rollback plan.
+- **Verification criteria:** Compose shows intended host binding; approved proxy path works; disallowed LAN/WAN paths fail; negative reachability tests are recorded.
+- **Residual risk:** Production firewall, Docker daemon configuration and live external reachability were not inspected.
