@@ -170,6 +170,7 @@ def init_db() -> None:
             conn.execute("INSERT INTO showrooms(name,code,slug,business_id,created_at) VALUES(?,?,?,?,?) ON CONFLICT(code) DO NOTHING",
                          (name, code, slug, business_id, now.isoformat()))
         conn.execute("UPDATE feedback SET department_id=(SELECT id FROM departments WHERE name='Customer Care') WHERE department_id IS NULL")
+        conn.execute("INSERT INTO showroom_aliases(old_slug,showroom_id,created_at) SELECT 'palarivattom',id,? FROM showrooms WHERE slug='pvm' ON CONFLICT(old_slug) DO NOTHING", (now.isoformat(),))
 
 
 @app.on_event("startup")
@@ -179,7 +180,7 @@ def startup() -> None:
 
 class EventIn(BaseModel):
     event: str = Field(min_length=2, max_length=50)
-    showroom: str = Field(default="palarivattom", min_length=2, max_length=60)
+    showroom: str = Field(default="pvm", min_length=2, max_length=60)
     source: str = Field(default="direct", max_length=80)
     campaign: str = Field(default="", max_length=120)
     qr: str = Field(default="", max_length=120)
@@ -187,7 +188,7 @@ class EventIn(BaseModel):
 
 
 class FeedbackIn(BaseModel):
-    showroom: str = Field(default="palarivattom", min_length=2, max_length=60)
+    showroom: str = Field(default="pvm", min_length=2, max_length=60)
     rating: Optional[int] = Field(default=None, ge=1, le=5)
     message: str = Field(min_length=5, max_length=4000)
     customer_name: str = Field(default="", max_length=120)
@@ -433,7 +434,7 @@ async def upload_branding(asset: str, file: UploadFile = File(...), _: str = Dep
 def health():
     with db() as conn:
         conn.execute("SELECT 1").fetchone()
-    return {"status": "ok", "service": "customer-experience", "version": "1.0.0"}
+    return {"status": "ok", "service": "customer-experience", "version": "2.0.0"}
 
 
 @app.post("/api/events", status_code=202)
