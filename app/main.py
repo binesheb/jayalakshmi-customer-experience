@@ -150,6 +150,8 @@ def init_db() -> None:
         for statement in schema:
             conn.execute(statement)
         conn.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS department_id BIGINT")
+        if not conn.execute("SELECT 1 FROM pg_constraint WHERE conname=?", ("feedback_department_id_fkey",)).fetchone():
+            conn.execute("ALTER TABLE feedback ADD CONSTRAINT feedback_department_id_fkey FOREIGN KEY (department_id) REFERENCES departments(id)")
         conn.execute("INSERT INTO admin_preferences(id,toast_enabled,updated_at) VALUES(1,TRUE,?) ON CONFLICT(id) DO NOTHING",
                      (now.isoformat(),))
         conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?) ON CONFLICT(name) DO NOTHING",
