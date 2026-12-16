@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PostgreSQL-aware fast-forward updater. Preserves both database and branding volumes.
 set -Eeuo pipefail
-BRANCH="${UPDATE_BRANCH:-postgresql-fresh-install}"
+BRANCH="${UPDATE_BRANCH:-main}"
 INSTALL_DIR="${INSTALL_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
 HEALTH_ATTEMPTS="${HEALTH_ATTEMPTS:-60}"
 BACKUP_DIR="${BACKUP_DIR:-$INSTALL_DIR/backups}"
