@@ -2,7 +2,7 @@
 # Fresh PostgreSQL deployment. Does not import or touch legacy SQLite data.
 set -Eeuo pipefail
 REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
-BRANCH="${INSTALL_BRANCH:-postgresql-fresh-install}"
+BRANCH="${INSTALL_BRANCH:-main}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 if [[ -f "$SCRIPT_DIR/docker-compose.yml" && -f "$SCRIPT_DIR/app/main.py" ]]; then
   INSTALL_DIR="$SCRIPT_DIR"
@@ -21,7 +21,11 @@ if [[ -d "$INSTALL_DIR/.git" ]]; then
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$INSTALL_DIR"
   [[ -z "$(git status --porcelain)" ]] || die "Checkout has local modifications. Inspect them before installation."
   git fetch origin "$BRANCH"
-  git checkout "$BRANCH"
+  if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
+    git checkout "$BRANCH"
+  else
+    git checkout -b "$BRANCH" --track "origin/$BRANCH"
+  fi
   git merge --ff-only "origin/$BRANCH" || die "Could not fast-forward to $BRANCH."
 else
   [[ ! -e "$INSTALL_DIR" || -z "$(ls -A "$INSTALL_DIR" 2>/dev/null || true)" ]] || die "Install directory exists and is not empty: $INSTALL_DIR"
