@@ -149,19 +149,45 @@ def init_db() -> None:
             raise RuntimeError("Set ADMIN_USERNAME and ADMIN_PASSWORD (minimum 16 characters) in .env before startup.")
         conn.execute("INSERT INTO admin_credentials(id,username,password_hash,updated_at) VALUES(1,?,?,?) ON CONFLICT(id) DO NOTHING",
                      (ADMIN_USER, _password_hash(ADMIN_PASSWORD), now.isoformat()))
+        # Migrate the former long showroom codes/slugs to the official three-letter codes.
+        # Preserve old customer URLs as aliases and normalize historical analytics/cases.
+        legacy_showrooms = [
+            ("CALICUT", "CLT", "calicut", "clt"),
+            ("MANGALORE", "MLR", "mangalore", "mlr"),
+            ("THRISSUR", "TCR", "thrissur", "tcr"),
+            ("TRIVANDRUM", "TVM", "trivandrum", "tvm"),
+        ]
+        for old_code, new_code, old_slug, new_slug in legacy_showrooms:
+            conn.execute("UPDATE showrooms SET code=?,slug=? WHERE code=?", (new_code, new_slug, old_code))
+            conn.execute("UPDATE events SET showroom=? WHERE showroom=?", (new_slug, old_slug))
+            conn.execute("UPDATE feedback SET showroom=? WHERE showroom=?", (new_slug, old_slug))
+
         showrooms = [
             ("Palarivattom", "PVM", "pvm", "ChIJPQw44W8NCDsRAPEjEOutvs0"),
             ("Jayalakshmi Silks MG Road Kochi", "COK", "cok", "ChIJXb1Ev00NCDsRg_kHxxQvHuc"),
-            ("Calicut", "CALICUT", "calicut", "ChIJZX-sx2pZpjsRRQvOy74JmBQ"),
-            ("Thrissur", "THRISSUR", "thrissur", "ChIJYft7EEHupzsRIblYORmBtsI"),
-            ("Mangalore", "MANGALORE", "mangalore", "ChIJnxtrsjdbozsRlO7Gf4TEvwg"),
-            ("Trivandrum", "TRIVANDRUM", "trivandrum", "ChIJa6xaCKS7BTsReUnES8ErEyE")
+            ("Calicut", "CLT", "clt", "ChIJZX-sx2pZpjsRRQvOy74JmBQ"),
+            ("Mangalore", "MLR", "mlr", "ChIJnxtrsjdbozsRlO7Gf4TEvwg"),
+            ("Thrissur", "TCR", "tcr", "ChIJYft7EEHupzsRIblYORmBtsI"),
+            ("Trivandrum", "TVM", "tvm", "ChIJa6xaCKS7BTsReUnES8ErEyE")
         ]
         for name, code, slug, business_id in showrooms:
             conn.execute("INSERT INTO showrooms(name,code,slug,business_id,created_at) VALUES(?,?,?,?,?) ON CONFLICT(code) DO NOTHING",
                          (name, code, slug, business_id, now.isoformat()))
+        # Legacy URLs remain usable; the canonical destination and analytics key are the short code.
+        for old_slug, canonical_slug in [
+            ("palarivattom", "pvm"),
+            ("calicut", "clt"),
+            ("mangalore", "mlr"),
+            ("thrissur", "tcr"),
+            ("trivandrum", "tvm"),
+        ]:
+            conn.execute(
+                "INSERT INTO showroom_aliases(old_slug,showroom_id,created_at) "
+                "SELECT ?,id,? FROM showrooms WHERE slug=? "
+                "ON CONFLICT(old_slug) DO UPDATE SET showroom_id=excluded.showroom_id",
+                (old_slug, now.isoformat(), canonical_slug),
+            )
         conn.execute("UPDATE feedback SET department_id=(SELECT id FROM departments WHERE name='Customer Care') WHERE department_id IS NULL")
-        conn.execute("INSERT INTO showroom_aliases(old_slug,showroom_id,created_at) SELECT 'palarivattom',id,? FROM showrooms WHERE slug='pvm' ON CONFLICT(old_slug) DO NOTHING", (now.isoformat(),))
 
 
 @app.on_event("startup")
