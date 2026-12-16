@@ -824,6 +824,7 @@ def admin_create_department(payload: DepartmentCreate, _: str=Depends(admin)):
         try:
             cur=conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?) RETURNING id",
                              (payload.name.strip(),datetime.now(timezone.utc).isoformat()))
+            new_id=cur.fetchone()["id"]
         except UniqueViolation:
             raise HTTPException(409,"Department already exists.")
     return {"created":True,"department_id":new_id,"name":payload.name.strip()}
@@ -852,6 +853,7 @@ def admin_create_department_user(payload: DepartmentUserCreate, _: str=Depends(a
         try:
             cur=conn.execute("INSERT INTO department_users(username,display_name,password_hash,role,department_id,created_at) VALUES(?,?,?,?,?,?) RETURNING id",
                              (payload.username.strip(),payload.display_name.strip(),_password_hash(payload.password),payload.role,payload.department_id,datetime.now(timezone.utc).isoformat()))
+            new_id=cur.fetchone()["id"]
         except UniqueViolation:
             raise HTTPException(409,"Username already exists.")
     return {"created":True,"user_id":new_id,"username":payload.username.strip(),"role":payload.role}
