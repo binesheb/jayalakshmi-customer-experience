@@ -43,7 +43,7 @@ Persistent volumes:
 - `customer_experience_postgres`: PostgreSQL database files.
 - `customer_experience_branding`: uploaded logo/favicon files.
 
-The database and app communicate on a dedicated internal Docker network. Do not publish port 5432. The app host port remains reachable to the existing Mailcow Nginx reverse proxy; do not change Mailcow's 80/443 bindings.
+The database and app communicate on a dedicated internal Docker network. The current Mailcow feedback vhost forwards to `http://172.22.1.1:3004`. If you select any port other than 3004, update that existing vhost upstream to `http://172.22.1.1:<APP_PORT>` and validate/reload Mailcow Nginx before public cutover. The installer prints an explicit warning when the selected port differs. Do not install another reverse proxy or alter Mailcow's 80/443 bindings.
 
 ## Verify
 
