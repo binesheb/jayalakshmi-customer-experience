@@ -95,7 +95,7 @@ log "Building the application image ..."
 docker compose build customer-experience
 log "Starting PostgreSQL, the application, and the isolated Nginx frontend ..."
 docker compose up -d --remove-orphans
- # Health is checked through the published frontend, not by bypassing the proxy.
+# Health is checked through the published frontend, not by bypassing the proxy.
 HEALTHY=false
 for ((i=1;i<=60;i++)); do
   if docker compose port frontend 80 2>/dev/null | grep -Eq ":(${APP_PORT})$" && curl --silent --fail --max-time 5 "http://127.0.0.1:$APP_PORT/api/health" >/dev/null 2>&1; then HEALTHY=true; break; fi
