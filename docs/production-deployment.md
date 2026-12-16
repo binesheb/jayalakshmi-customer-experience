@@ -1,5 +1,7 @@
 # Production deployment — jsplserver
 
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the service/network diagram and [DATABASE.md](DATABASE.md) for persistence and schema guidance. The canonical deployment branch is `main`.
+
 ## Architecture
 
 ```text
@@ -25,6 +27,8 @@ The currently documented Mailcow upstream is `http://172.22.1.1:3004`. If the in
 - Database timestamps: `TIMESTAMPTZ`; reporting timezone: `Asia/Kolkata`.
 
 ## Deployment
+
+The initial administrator password may be `admin` when the installer prompt is left blank. Change it immediately after first login before public exposure.
 
 Follow [INSTALLATION.md](INSTALLATION.md). The installer generates secrets, validates the selected port, writes a protected `.env`, builds the app, starts both services and checks `/api/health`.
 
