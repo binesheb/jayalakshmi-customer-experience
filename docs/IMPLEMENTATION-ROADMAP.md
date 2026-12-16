@@ -86,3 +86,17 @@ Prioritise based on approved business requirements. Potential areas include rich
 ## Deployment boundary
 
 The installer and updater must not remove or modify unrelated JSPL services, Mailcow, Nextcloud, Paperless, OpenWebUI or other Docker projects. Never use global Docker cleanup on the shared host. A fresh installation starts a new database; existing production data must be preserved unless a separately approved data-reset plan exists.
+
+
+## Security reassessment — 2026-12-16
+
+### CX-SEC-010 — Frontend host port lacks an explicit interface binding
+
+- **Severity:** High (deployment-dependent exposure).
+- **Confidence:** High for Compose semantics; production reachability NOT ASSESSED.
+- **Status:** OPEN.
+- **Evidence:** `docker-compose.yml`, line 63: `- "${APP_PORT:?Set APP_PORT in .env}:80"`. No host IP is specified; Docker published ports normally bind on all host interfaces unless constrained elsewhere.
+- **Impact/assets:** Public feedback frontend and administrative/case-management routes may be directly reachable outside the intended Mailcow reverse-proxy path.
+- **Remediation:** Select an explicit host binding consistent with Mailcow routing (prefer loopback only if container-to-host routing supports it), or enforce a narrowly scoped firewall/ingress design. Validate in staging before changing production.
+- **Verification:** Render Compose configuration; test loopback, Mailcow proxy, LAN and external reachability; confirm unauthorized administrative paths remain inaccessible.
+- **Residual risk:** Live firewall, Docker daemon configuration, Mailcow network routing and external reachability were not inspected.
