@@ -13,7 +13,7 @@ Customer browser
   -> PostgreSQL 17 container (no published port)
 ```
 
-Mailcow remains the TLS and public reverse-proxy owner. Do not alter its host ports 80/443 or certificate configuration as part of this application deployment.
+The currently documented Mailcow upstream is `http://172.22.1.1:3004`. If the installer is configured with another host port, change only the feedback vhost upstream to `http://172.22.1.1:<APP_PORT>` and validate/reload Mailcow Nginx before public cutover. The installer warns about this condition. Keep Mailcow as the sole TLS/reverse-proxy owner.
 
 ## Services
 
