@@ -1,3 +1,5 @@
+# Runtime dependencies are pinned for reproducible builds.
+# Review dependency advisories and run CI before changing versions.
 fastapi==0.115.12
 uvicorn[standard]==0.34.2
 python-multipart==0.0.20
