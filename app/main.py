@@ -30,7 +30,7 @@ if not DATABASE_URL:
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "https://feedback.jayalakshmi.in").rstrip("/")
 ADMIN_USER = os.getenv("ADMIN_USERNAME", "")
 ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
-BRANDING_DIR = Path(os.getenv("BRANDING_PATH", "/data/branding"))
+BRANDING_DIR = Path(os.getenv("BRANDING_PATH", str(BASE_DIR / "data" / "branding")) )
 security = HTTPBasic()
 app = FastAPI(title="Jayalakshmi Silks Customer Experience API", version="2.0.0")
 
