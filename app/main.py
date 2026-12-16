@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Optional
 
 import psycopg
+from psycopg.rows import dict_row
 from psycopg.errors import UniqueViolation
 
 
@@ -33,18 +34,6 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 BRANDING_DIR = Path(os.getenv("BRANDING_PATH", str(BASE_DIR / "data" / "branding")) )
 security = HTTPBasic()
 app = FastAPI(title="Jayalakshmi Silks Customer Experience API", version="2.0.0")
-
-
-class CompatRow(dict):
-    def __getitem__(self, key):
-        if isinstance(key, int):
-            return tuple(self.values())[key]
-        return super().__getitem__(key)
-
-
-def row_factory(cursor):
-    columns = [column.name for column in cursor.description]
-    return lambda values: CompatRow(zip(columns, values))
 
 
 class DB:
@@ -74,7 +63,7 @@ class DB:
 
 @contextmanager
 def db():
-    connection = psycopg.connect(DATABASE_URL, row_factory=row_factory, connect_timeout=10)
+    connection = psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
     wrapped = DB(connection)
     try:
         yield wrapped
@@ -295,8 +284,8 @@ def list_admin_notifications(_: str = Depends(admin), after_id: int = Query(0, g
                     _notify(conn, "case_open_24h", "Overdue: case open for 24 hours", f"{sr_name} · {row['reference']} · current status: {row['status'].replace('_',' ')}", row["reference"], row["showroom"])
         rows = conn.execute("SELECT id,notification_type,title,message,reference,showroom,created_at,read_at "
                             "FROM admin_notifications WHERE id>? ORDER BY id DESC LIMIT ?", (after_id, limit)).fetchall()
-        unread = conn.execute("SELECT COUNT(*) FROM admin_notifications WHERE read_at IS NULL").fetchone()[0]
-        latest = conn.execute("SELECT COALESCE(MAX(id),0) FROM admin_notifications").fetchone()[0]
+        unread = conn.execute("SELECT COUNT(*) AS unread_count FROM admin_notifications WHERE read_at IS NULL").fetchone()["unread_count"]
+        latest = conn.execute("SELECT COALESCE(MAX(id),0) AS latest_id FROM admin_notifications").fetchone()["latest_id"]
     return {"notifications": [dict(row) for row in rows], "unread": unread, "latest_id": latest}
 
 
@@ -527,7 +516,7 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
         ).fetchall()
         feedback_filter = "created_at >= ?" + (" AND showroom = ?" if showroom else "")
         feedback_args = [since] + ([showroom] if showroom else [])
-        total_feedback = conn.execute("SELECT COUNT(*) FROM feedback WHERE " + feedback_filter, feedback_args).fetchone()[0]
+        total_feedback = conn.execute("SELECT COUNT(*) AS total_feedback FROM feedback WHERE " + feedback_filter, feedback_args).fetchone()["total_feedback"]
         sla = conn.execute(
             "SELECT AVG(EXTRACT(EPOCH FROM (first_response_at-created_at))/60.0) AS avg_first_response_minutes, "
             "AVG(EXTRACT(EPOCH FROM (resolved_at-created_at))/60.0) AS avg_resolution_minutes "
