@@ -80,3 +80,14 @@ A successful CI run does not certify the production host, reverse proxy, backup 
 - **Remediation:** Bind to an explicit interface compatible with Mailcow routing, or enforce a narrow firewall ingress policy. Do not change the live host without a tested change/rollback plan.
 - **Verification criteria:** Compose shows intended host binding; approved proxy path works; disallowed LAN/WAN paths fail; negative reachability tests are recorded.
 - **Residual risk:** Production firewall, Docker daemon configuration and live external reachability were not inspected.
+
+## Scheduled audit evidence refresh — 2026-12-16
+
+### CX-SEC-010 — current Compose publication re-check
+
+- **Status:** OPEN — High (conditional on host firewall/topology). **Confidence:** High for configuration semantics; production exposure NOT ASSESSED.
+- **Evidence:** `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`, frontend service publishes `${APP_PORT}:80` at lines 61–62 without an explicit host IP. PostgreSQL and API remain on the internal Compose network and are not published in this file.
+- **Impact:** Docker's default host publication can bind broadly, potentially bypassing intended reverse-proxy-only ingress assumptions.
+- **Required action:** Inspect actual APP_PORT, host firewall, Docker daemon and Mailcow proxy route; then define an explicit interface or narrow firewall policy with a tested rollback plan. Do not change the production host during this documentation audit.
+- **Verification:** Approved proxy path works; direct disallowed LAN/WAN paths fail; PostgreSQL remains unreachable externally; actual host firewall and Docker publication state are recorded.
+- **Residual risk:** No host, firewall, daemon, reverse-proxy or external reachability checks were performed.
