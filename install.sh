@@ -58,7 +58,12 @@ done
 read -r -p "Administrator username [admin]: " ADMIN_USERNAME
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
 [[ "$ADMIN_USERNAME" =~ ^[A-Za-z0-9._@-]{3,64}$ ]] || die "Username must be 3-64 characters (letters, numbers, dot, underscore, @ or hyphen)."
-ADMIN_PASSWORD="$(openssl rand -hex 24)"
+read -r -s -p "Administrator password [admin]: " ADMIN_PASSWORD
+printf '\n'
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
+if [[ "$ADMIN_PASSWORD" != "admin" && ${#ADMIN_PASSWORD} -lt 12 ]]; then
+  die "Choose a custom administrator password of at least 12 characters, or leave it blank to use the initial default admin/admin."
+fi
 POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 umask 077
 cat > .env <<ENV
