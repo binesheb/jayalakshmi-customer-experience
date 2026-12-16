@@ -30,7 +30,7 @@ else
   cd "$INSTALL_DIR"
 fi
 [[ "$(git branch --show-current)" == "$BRANCH" ]] || die "Expected branch $BRANCH."
-[[ -f docker-compose.yml && -f Dockerfile && -f requirements.txt ]] || die "Required project files are missing."
+[[ -f docker-compose.yml && -f Dockerfile && -f requirements.txt && -f nginx/default.conf ]] || die "Required project files are missing, including nginx/default.conf."
 [[ ! -f .env ]] || die ".env already exists. This is a fresh installer; refusing to overwrite existing credentials or database settings."
 
 echo
@@ -76,16 +76,16 @@ log "Validating Docker Compose configuration ..."
 docker compose config --quiet || die "Compose configuration is invalid."
 log "Building the application image ..."
 docker compose build customer-experience
-log "Starting PostgreSQL and the application ..."
-docker compose up -d
+log "Starting PostgreSQL, the application, and the isolated Nginx frontend ..."
+docker compose up -d --remove-orphans
 HEALTHY=false
 for ((i=1;i<=60;i++)); do
-  if curl --silent --fail --max-time 5 "http://127.0.0.1:$APP_PORT/api/health" >/dev/null 2>&1; then HEALTHY=true; break; fi
+  if docker compose port frontend 80 2>/dev/null | grep -Eq ":(${APP_PORT})$" && curl --silent --fail --max-time 5 "http://127.0.0.1:$APP_PORT/api/health" >/dev/null 2>&1; then HEALTHY=true; break; fi
   sleep 3
 done
 if [[ "$HEALTHY" != true ]]; then
   docker compose ps || true
-  docker compose logs --tail=150 db customer-experience || true
+  docker compose logs --tail=150 db customer-experience frontend || true
   die "Health check failed. No volumes were deleted. Inspect logs and preserve .env."
 fi
 log "Fresh installation is healthy."
@@ -101,6 +101,6 @@ echo "Admin username:        $ADMIN_USERNAME"
 echo "Admin password:        $ADMIN_PASSWORD"
 echo
 echo "SAVE THE ADMIN PASSWORD NOW. It is stored in .env and will not be displayed again."
-echo "PostgreSQL is private to the Compose network; no host database port is published."
+echo "PostgreSQL and the application are isolated on an internal network; only the Nginx frontend publishes the host port."
 echo "Generated .env permissions: 600"
 docker compose ps
