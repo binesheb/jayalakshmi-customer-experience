@@ -54,13 +54,13 @@ sudo bash install.sh
 The installer:
 1. Checks Docker, Compose, Git, curl and OpenSSL.
 2. Prompts for a host port and checks whether it can be bound. If unavailable, it asks again.
-3. Prompts for the administrator username.
-4. Generates a strong administrator password and PostgreSQL password.
-5. Writes a mode-0600 `.env`.
-6. Builds the application, starts PostgreSQL and the app, and waits for the health endpoint.
-7. Displays the generated administrator credentials after health succeeds.
+3. Prompts for the administrator username (blank uses `admin`).
+4. Prompts for the administrator password (blank uses `admin`; a custom password must be at least 12 characters).
+5. Generates a strong PostgreSQL password and writes a mode-0600 `.env`.
+6. Builds the application, starts PostgreSQL, the API and the Nginx frontend, and waits for the published health endpoint.
+7. Displays the administrator username and password after health succeeds.
 
-Save the generated administrator password securely. The installer does not set a default `admin/admin` password.
+**Initial default login when both prompts are left blank: `admin` / `admin`.** This is intentionally a bootstrap credential and is unsafe to leave enabled on a public service. Sign in immediately after installation and change the administrator password using the dashboard's administrator credential settings. If you enter a custom password during installation, use that instead.
 
 ## PostgreSQL and network design
 
