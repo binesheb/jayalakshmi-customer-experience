@@ -100,3 +100,30 @@ The installer and updater must not remove or modify unrelated JSPL services, Mai
 - **Remediation:** Select an explicit host binding consistent with Mailcow routing (prefer loopback only if container-to-host routing supports it), or enforce a narrowly scoped firewall/ingress design. Validate in staging before changing production.
 - **Verification:** Render Compose configuration; test loopback, Mailcow proxy, LAN and external reachability; confirm unauthorized administrative paths remain inaccessible.
 - **Residual risk:** Live firewall, Docker daemon configuration, Mailcow network routing and external reachability were not inspected.
+
+## Governance completeness addendum — 2026-12-17
+
+### Lifecycle and phased milestones
+| Phase | Deliverable | Owner | Status | Dependencies | Exit evidence |
+|---|---|---|---|---|---|
+| Baseline | Requirements-to-route/schema/UI/test inventory and deployment topology | NOT ASSIGNED | NOT ASSESSED | Repository and deployment access | Reviewed traceability matrix |
+| Release safety | Authentication/authorization, privacy, ingress and migration checks | NOT ASSIGNED | IN PROGRESS (documentation tracking only) | Security findings and staging environment | Negative access tests and ingress verification |
+| Quality | Unit/integration tests, static analysis, SCA, secret scan, container scan and license review | NOT ASSIGNED | NOT ASSESSED | CI access | Retained CI evidence |
+| Operations | Monitoring, backup/restore, incident and rollback runbooks | NOT ASSIGNED | NOT ASSESSED | Production operations access | Successful restore and rollback exercise |
+
+### Test strategy
+Required evidence includes API authorization tests, feedback submission validation, dashboard date-range tests, database migration tests, container health checks and browser smoke tests. No new test execution is claimed by this addendum.
+
+### Operations and observability
+Document application health, database health, structured logs, privacy-safe metrics, alert ownership, retention, backup schedule, restore procedure and incident escalation. Existing deployment topology and actual monitoring/restore status require verification.
+
+### Risk register
+| Risk | Severity | Status | Mitigation / verification |
+|---|---|---|---|
+| CX-SEC-010 — frontend host binding is not explicitly constrained | High | OPEN | Confirm reverse-proxy topology and host firewall; restrict binding only after staging validation |
+| Unauthorized access to administrative/customer feedback data | NOT ASSESSED | NOT ASSESSED | Review every admin/API route and add negative role/object authorization tests |
+| Stateful PostgreSQL recovery not demonstrated | High operational risk | NOT ASSESSED | Perform isolated backup restore and application consistency test |
+| Requirements may diverge from deployed UI/API | Medium | NOT ASSESSED | Maintain requirement → route → test traceability |
+
+### Measurable release gates
+Release requires passing automated tests, static analysis, dependency and secret scans, license review, applicable container scan, SBOM, least-privilege CI review, ingress validation, documented rollback and a successful PostgreSQL restore test. Record exceptions with approver, expiry and residual risk; do not claim certification.
