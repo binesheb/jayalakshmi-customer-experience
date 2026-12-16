@@ -26,7 +26,7 @@ curl --silent --show-error --fail --user "$AUTH" -X POST "$BASE_URL/api/admin/no
 curl --silent --show-error --fail --user "$AUTH" "$BASE_URL/api/admin/notifications?limit=5" | grep -q '"Test notification"'
 echo "PASS admin notification creation and retrieval"
 
-curl --silent --show-error --fail "$BASE_URL/api/showrooms" | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["showrooms"]) == 6, f"Expected six seeded showrooms, got {len(d[\"showrooms\"])}"; print("PASS six showroom seed records")'
+curl --silent --show-error --fail "$BASE_URL/api/showrooms" | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["showrooms"]) == 6; print("PASS six showroom seed records")'
 
 curl --silent --show-error --fail -X POST "$BASE_URL/api/events" -H 'Content-Type: application/json' \
   -d '{"event":"page_view","showroom":"pvm","source":"smoke-test","campaign":"","qr":""}' | grep -q '"accepted":true'
