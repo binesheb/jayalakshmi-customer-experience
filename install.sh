@@ -94,6 +94,9 @@ echo "Installation directory: $INSTALL_DIR"
 echo "Application port:      $APP_PORT"
 echo "Health endpoint:       http://127.0.0.1:$APP_PORT/api/health"
 echo "Public URL:            https://feedback.jayalakshmi.in"
+if [[ "$APP_PORT" != "3004" ]]; then
+  echo "ACTION REQUIRED: update the existing Mailcow Nginx upstream from port 3004 to $APP_PORT before public cutover."
+fi
 echo "Admin username:        $ADMIN_USERNAME"
 echo "Admin password:        $ADMIN_PASSWORD"
 echo
