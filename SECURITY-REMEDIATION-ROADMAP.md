@@ -1,4 +1,4 @@
-# Security remediation roadmap — PostgreSQL fresh-install release
+# Security remediation roadmap — PostgreSQL release
 
 Last reviewed: 16 December 2026.
 
@@ -6,50 +6,62 @@ Last reviewed: 16 December 2026.
 
 The Customer Experience portal accepts unauthenticated customer feedback and event submissions and stores customer phone numbers, optional names, feedback messages, case notes, department accounts, showroom configuration and analytics. Treat the database and backups as confidential business/customer data.
 
-This branch is a fresh PostgreSQL deployment. It does not migrate the prior SQLite database.
+The current release uses PostgreSQL 17. It is a fresh-install boundary and does not migrate/import the former SQLite database.
 
-## Implemented controls in this branch
+## Implemented controls visible in the current source
 
-| Area | Control | Evidence / implementation |
+| Area | Current implementation | Evidence |
 |---|---|---|
-| Database | PostgreSQL 17 with a dedicated app database/user | `docker-compose.yml`, `install.sh` |
-| Network | PostgreSQL has no published host port; app and DB use a dedicated internal Compose network | `docker-compose.yml` |
-| Credentials | Installer generates random admin and DB passwords; no `admin/admin` fallback | `install.sh`, `app/main.py` |
-| Secret file | Installer creates `.env` under umask 077 and chmod 600 | `install.sh` |
-| Authentication | Admin password hash uses PBKDF2-HMAC-SHA256; comparisons use constant-time compare | `app/main.py` |
-| SQL | psycopg parameterised queries; generated IDs use RETURNING | `app/main.py` |
+| Database | PostgreSQL 17 with a dedicated database/user | `docker-compose.yml`, `install.sh` |
+| Network | PostgreSQL has no published host port; app and database use a dedicated internal Compose network | `docker-compose.yml` |
+| Initial secrets | PostgreSQL password generated randomly by installer; `.env` created under umask 077 and chmod 600 | `install.sh` |
+| Administrator bootstrap | Installer currently permits the requested initial `admin/admin` fallback; custom password must be at least 12 characters | `install.sh`, `app/main.py` |
+| Administrator authentication | Password hash uses PBKDF2-HMAC-SHA256; comparisons use constant-time comparison | `app/main.py` |
+| Department authentication | Password hashes and server-side hashed session tokens; CSRF token validation for state-changing department actions | `app/main.py` |
+| SQL | psycopg parameterised queries through the application DB wrapper | `app/main.py` |
 | Persistence | Separate persistent volumes for PostgreSQL and branding | `docker-compose.yml` |
-| Health | PostgreSQL readiness and application health checks | `docker-compose.yml` |
-| Updates | Fast-forward-only updater; pre-update pg_dump; stops if backup cannot be produced | `update.sh` |
-| Destructive reset | Legacy SQLite reset utility disabled | `reset-data.sh` |
-| CI | PostgreSQL-backed API integration workflow | `.github/workflows/build.yml`, `scripts/smoke-test.sh` |
+| Health | PostgreSQL readiness, application health and frontend container health checks | `docker-compose.yml` |
+| Updates | Fast-forward-only updater; pre-update PostgreSQL logical dump; stops if DB is unavailable or backup is empty | `update.sh` |
+| Destructive reset | Reset entry point is disabled and does not delete data | `reset-data.sh` |
+| CI | PostgreSQL-backed API smoke test and Docker image build | `.github/workflows/build.yml`, `scripts/smoke-test.sh` |
 
-## Release gates still required before production use
+**Important:** the initial `admin/admin` option is not a secure production credential. It is retained because it is an explicit installation requirement. The installer prints the credential after installation. Change it immediately before public use. Do not describe the current bootstrap as secure-by-default while this fallback remains enabled.
 
-| Priority | Requirement | Verification evidence needed | Status |
-|---|---|---|---|
-| Critical | Complete PostgreSQL integration test suite passes | GitHub Actions run on final commit | OPEN |
-| Critical | Clean-host installer succeeds end-to-end | Disposable Ubuntu/Docker host test with selected free and occupied ports | OPEN |
-| High | Restore drill | Restore a pg_dump into isolated PostgreSQL and verify feedback/case counts | OPEN |
-| High | Off-host encrypted backup policy | Approved destination, retention, alerting and restore test | OPEN |
-| High | Reverse-proxy/firewall validation | Confirm only intended app upstream is reachable and 5432 is not exposed | OPEN |
-| High | Rate limiting and abuse controls for public submission endpoints | Load/abuse test and operational thresholds | OPEN |
-| Medium | Session hardening and account lifecycle review | Cookie flags, CSRF, expiry and revocation tests | OPEN |
-| Medium | Dependency and container image vulnerability scan | Recorded scan report and remediation | OPEN |
-| Medium | Structured audit trail for privileged changes | Testable actor/action/timestamp records and retention | OPEN |
-| Medium | Privacy and retention policy for customer phone/feedback | Approved business policy and deletion workflow | OPEN |
+## Findings and release gates
 
-## Operational requirements
+The following controls require additional implementation or independently recorded verification. Do not mark them complete without evidence.
+
+| ID | Priority | Finding / requirement | Verification evidence needed | Status |
+|---|---|---|---|---|
+| CX-SEC-001 | Critical | Remove or explicitly gate the shared `admin/admin` first-run password for internet-facing deployments | Fresh-install test proving a unique secret is generated or a secure override is mandatory; regression tests | OPEN |
+| CX-SEC-002 | High | Complete PostgreSQL restore and disaster-recovery verification | Restore a `pg_dump` into isolated PostgreSQL; compare record counts and exercise the app | OPEN |
+| CX-SEC-003 | High | Verify public endpoint abuse protections and rate limiting | Automated abuse/load tests, thresholds and operational alert evidence | OPEN |
+| CX-SEC-004 | High | Verify reverse-proxy trust, HTTPS-only exposure and host firewall boundaries | Review Mailcow vhost and host firewall; confirm 5432 is unreachable externally | OPEN |
+| CX-SEC-005 | High | Verify session expiry, cookie flags, CSRF, logout and role boundaries | Automated positive and negative tests for department accounts and session lifecycle | OPEN |
+| CX-SEC-006 | High | Add dependency and container image vulnerability scanning | CI scan output, reviewed findings and documented exceptions | OPEN |
+| CX-SEC-007 | Medium | Add structured audit trail for privileged changes | Actor/action/timestamp records, tests and retention policy | OPEN |
+| CX-SEC-008 | Medium | Approve customer-data retention and deletion policy | Business-approved retention schedule and verified deletion workflow | OPEN |
+| CX-SEC-009 | Medium | Verify log redaction and operational privacy | Tests proving passwords, tokens, phone numbers and internal notes are not leaked | OPEN |
+
+## Operational security requirements
 
 - Never commit `.env`, credentials, database dumps, customer records, certificates or private keys.
+- Keep `.env` mode 0600 and restrict host access.
 - Do not publish PostgreSQL port 5432.
-- Keep `.env` mode 0600 and restrict root access.
 - Keep database dumps encrypted and off-host; local backups alone are not disaster recovery.
-- Restore-test backups on a schedule and record RPO/RTO.
+- Restore-test backups on a schedule and record recovery point/recovery time objectives.
 - Do not run volume-prune or global Docker cleanup commands on the JSPL server.
 - Keep Mailcow reverse proxy and certificate ownership unchanged.
 - Treat CI smoke tests as mutating; run them only in disposable environments.
+- Rotate the default administrator credential immediately after fresh installation.
+- Keep production credentials out of command history, issue comments and logs.
 
-## Decision
+## Status semantics
 
-The repository changes and CI results do not, by themselves, establish production readiness. Production approval requires every critical gate above, an approved fresh-data boundary, a tested restore and a controlled reverse-proxy cutover.
+- **Implemented** means the code is present.
+- **Tested** means a repeatable test or review has passed and evidence is linked.
+- **Deployed** means the change is confirmed on the target environment.
+- **Verified** means the acceptance evidence for the specific control has been reviewed.
+- **Open** means evidence is missing or the work is incomplete.
+
+A successful CI run does not certify the production host, reverse proxy, backup recovery or every security control. Production approval requires the critical/high gates above to be assessed, a tested restore, an approved data boundary and a controlled reverse-proxy cutover.
