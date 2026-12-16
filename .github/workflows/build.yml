@@ -1,34 +1,54 @@
 name: Build and validate
 on:
   push:
-    branches: [main]
+    branches: [main, postgresql-fresh-install]
   pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  docker-build:
+  docker-build-and-integration:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: jcx_ci
+          POSTGRES_USER: jcx_app
+          POSTGRES_PASSWORD: ci-postgres-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jcx_app -d jcx_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://jcx_app:ci-postgres-password@localhost:5432/jcx_ci
+      ADMIN_USERNAME: admin
+      ADMIN_PASSWORD: ci-admin-password-0123456789abcdef
     steps:
       - uses: actions/checkout@v4
-      - name: Validate compose configuration
+      - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
           docker compose config --quiet
       - name: Install Python dependencies
         run: python -m pip install -r requirements.txt
-      - name: Run API smoke tests
+      - name: Compile application
+        run: python -m py_compile app/main.py
+      - name: Validate shell scripts
+        run: bash -n install.sh update.sh reset-data.sh scripts/smoke-test.sh
+      - name: Run PostgreSQL-backed API integration tests
         run: |
-          python -m py_compile app/main.py
-          ADMIN_PASSWORD=test-password DATABASE_PATH=/tmp/customer-experience-ci.db python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 >/tmp/customer-experience.log 2>&1 &
-          for attempt in $(seq 1 30); do
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 >/tmp/customer-experience.log 2>&1 &
+          for attempt in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8000/api/health >/dev/null; then break; fi
             sleep 2
           done
           if ! curl -fsS http://127.0.0.1:8000/api/health >/dev/null; then cat /tmp/customer-experience.log; exit 1; fi
-          BASE_URL=http://127.0.0.1:8000 ADMIN_USERNAME=admin ADMIN_PASSWORD=test-password bash scripts/smoke-test.sh
-          curl -fsS -u admin:test-password "http://127.0.0.1:8000/api/admin/summary?days=7" | python -c 'import json,sys; d=json.load(sys.stdin); required={"submitted_feedback","daily_activity","showroom_performance","live_operations","case_aging"}; missing=required-set(d); assert not missing, f"Missing dashboard fields: {sorted(missing)}"; assert isinstance(d["submitted_feedback"],int); print("PASS dashboard analytics payload")'
-          curl -fsS -u admin:test-password "http://127.0.0.1:8000/api/admin/summary?days=7" | python -c 'import json,sys; d=json.load(sys.stdin); required={"daily_activity","showroom_performance","live_operations","case_aging"}; missing=required-set(d); assert not missing, f"Missing dashboard fields: {sorted(missing)}"; print("PASS dashboard analytics payload")'
+          BASE_URL=http://127.0.0.1:8000 ADMIN_USERNAME=admin ADMIN_PASSWORD="$ADMIN_PASSWORD" bash scripts/smoke-test.sh
+          curl -fsS -u "admin:$ADMIN_PASSWORD" "http://127.0.0.1:8000/api/admin/summary?days=7" | python -c 'import json,sys; d=json.load(sys.stdin); required={"submitted_feedback","daily_activity","showroom_performance","live_operations","case_aging","rating_points"}; missing=required-set(d); assert not missing, f"Missing dashboard fields: {sorted(missing)}"; assert isinstance(d["submitted_feedback"],int); print("PASS PostgreSQL dashboard analytics")'
       - name: Build application image
         run: docker build -t jayalakshmi-customer-experience:test .
