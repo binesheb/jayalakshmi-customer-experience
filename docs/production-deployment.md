@@ -9,7 +9,9 @@ Customer browser
   -> HTTPS feedback.jayalakshmi.in:443
   -> Existing Mailcow Nginx reverse proxy
   -> http://172.22.1.1:<APP_PORT>
-  -> Docker-published application port
+  -> Docker-published Nginx frontend port
+  -> Nginx frontend container
+  -> Internal Docker network
   -> FastAPI customer-experience container
   -> Internal Docker network
   -> PostgreSQL 17 container (no published port)
@@ -19,10 +21,11 @@ The currently documented Mailcow upstream is `http://172.22.1.1:3004`. If the in
 
 ## Services
 
-- Compose service `customer-experience`; container `jayalakshmi-customer-experience`.
+- Compose service `frontend`; Nginx container `jayalakshmi-customer-experience-frontend`; only published application entry point.
+- Compose service `customer-experience`; container `jayalakshmi-customer-experience`; private FastAPI API.
 - Compose service `db`; container `jayalakshmi-customer-experience-db`.
 - PostgreSQL 17; no host port mapping.
-- Application port selected interactively by `install.sh`.
+- Frontend host port selected interactively by `install.sh`; the container listens on port 80.
 - Persistent volumes: PostgreSQL data and branding assets, separately.
 - Database timestamps: `TIMESTAMPTZ`; reporting timezone: `Asia/Kolkata`.
 
