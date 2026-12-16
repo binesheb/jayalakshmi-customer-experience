@@ -30,14 +30,14 @@ This branch is a fresh-install PostgreSQL implementation. It does not import SQL
 
 | Code | Showroom | URL |
 |---|---|---|
-| PVM | Palarivattom | `/pvm` |
+| CLT | Calicut | `/clt` |
 | COK | Jayalakshmi Silks MG Road Kochi | `/cok` |
-| CALICUT | Calicut | `/calicut` |
-| THRISSUR | Thrissur | `/thrissur` |
-| MANGALORE | Mangalore | `/mangalore` |
-| TRIVANDRUM | Trivandrum | `/trivandrum` |
+| MLR | Mangalore | `/mlr` |
+| PVM | Palarivattom | `/pvm` |
+| TCR | Thrissur | `/tcr` |
+| TVM | Trivandrum | `/tvm` |
 
-The legacy `/palarivattom` URL is retained as an alias for PVM.
+Canonical showroom codes are `CLT`, `MLR`, `COK`, `PVM`, `TCR` and `TVM`. The previous long-form URLs (`/calicut`, `/mangalore`, `/thrissur`, `/trivandrum`) and legacy `/palarivattom` URL remain available as aliases; new QR codes and links use the canonical short-code URLs.
 
 ## Fresh installation
 
