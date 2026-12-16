@@ -91,3 +91,9 @@ A successful CI run does not certify the production host, reverse proxy, backup 
 - **Required action:** Inspect actual APP_PORT, host firewall, Docker daemon and Mailcow proxy route; then define an explicit interface or narrow firewall policy with a tested rollback plan. Do not change the production host during this documentation audit.
 - **Verification:** Approved proxy path works; direct disallowed LAN/WAN paths fail; PostgreSQL remains unreachable externally; actual host firewall and Docker publication state are recorded.
 - **Residual risk:** No host, firewall, daemon, reverse-proxy or external reachability checks were performed.
+
+
+
+## Evidence recheck — 2026-12-17 05:24 IST
+
+`CX-SEC-010` remains **OPEN / High**. Default-branch `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`, publishes frontend as `${APP_PORT}:80` without an explicit host-interface binding. The database and API are on an internal network; frontend also joins an edge bridge. Actual host listener exposure, firewall behavior, reverse-proxy path and external reachability are **NOT ASSESSED**. Verify intended ingress architecture before changing the binding; preserve Mailcow/reverse-proxy routing. Acceptance: only approved ingress can reach the frontend port, with external probes and host socket/firewall evidence attached.
