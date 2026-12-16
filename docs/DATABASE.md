@@ -28,6 +28,21 @@ The current schema is declared in `init_db()` in `app/main.py`. That function cr
 | `department_users` | Department user accounts and roles | Unique username; references `departments.id`; roles constrained to `department_admin` or `department_user` |
 | `casemgmt_sessions` | Department portal sessions | Stores token hash and CSRF hash, not raw session token; references `department_users.id` with cascade on user deletion |
 
+## Indexes
+
+The current schema initialiser creates these indexes to support common dashboard, event, case and session lookups:
+
+| Index | Table | Indexed columns / predicate |
+|---|---|---|
+| `idx_admin_notifications_created` | `admin_notifications` | `created_at` |
+| `idx_events_created` | `events` | `created_at` |
+| `idx_events_showroom_created_event` | `events` | `showroom`, `created_at`, `event_name` |
+| `idx_feedback_created_status` | `feedback` | `created_at`, `status` |
+| `idx_feedback_showroom_created` | `feedback` | `showroom`, `created_at` |
+| `idx_feedback_open_showroom_created` | `feedback` | `showroom`, `created_at` where status is not resolved |
+| `idx_feedback_department_status_created` | `feedback` | `department_id`, `status`, `created_at` |
+| `idx_sessions_user_expires` | `casemgmt_sessions` | `user_id`, `expires_at` |
+
 ## Important feedback fields
 
 - `reference`: customer-visible case reference and unique identifier.
