@@ -306,7 +306,8 @@ def create_test_notification(_: str = Depends(admin)):
             "INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?) RETURNING id",
             ("test", "Test notification", "Your admin toast notifications are working.", "", "", now),
         )
-    return {"created": True, "id": cur.fetchone()["id"]}
+        new_id = cur.fetchone()["id"]
+    return {"created": True, "id": new_id}
 
 
 @app.post("/api/admin/notifications/read")
@@ -340,9 +341,10 @@ def create_showroom(payload: ShowroomCreate, _: str = Depends(admin)):
                 "INSERT INTO showrooms(name,code,slug,business_id,response_promise,created_at) VALUES(?,?,?,?,?,?) RETURNING id",
                 (name, code, slug, payload.business_id.strip(), payload.response_promise.strip(), now),
             )
+            new_id = cur.fetchone()["id"]
         except UniqueViolation:
             raise HTTPException(409, "That showroom code or URL already exists. Choose another short code.")
-    return {"created": True, "showroom": {"id": cur.fetchone()["id"], "name": name, "code": code, "slug": slug,
+    return {"created": True, "showroom": {"id": new_id, "name": name, "code": code, "slug": slug,
             "business_id": payload.business_id.strip(), "url": f"{PUBLIC_BASE_URL}/{slug}"}}
 
 
@@ -824,7 +826,7 @@ def admin_create_department(payload: DepartmentCreate, _: str=Depends(admin)):
                              (payload.name.strip(),datetime.now(timezone.utc).isoformat()))
         except UniqueViolation:
             raise HTTPException(409,"Department already exists.")
-    return {"created":True,"department_id":cur.fetchone()["id"],"name":payload.name.strip()}
+    return {"created":True,"department_id":new_id,"name":payload.name.strip()}
 
 @app.get("/api/admin/casemgmt/users")
 def admin_list_department_users(_: str=Depends(admin)):
@@ -852,7 +854,7 @@ def admin_create_department_user(payload: DepartmentUserCreate, _: str=Depends(a
                              (payload.username.strip(),payload.display_name.strip(),_password_hash(payload.password),payload.role,payload.department_id,datetime.now(timezone.utc).isoformat()))
         except UniqueViolation:
             raise HTTPException(409,"Username already exists.")
-    return {"created":True,"user_id":cur.fetchone()["id"],"username":payload.username.strip(),"role":payload.role}
+    return {"created":True,"user_id":new_id,"username":payload.username.strip(),"role":payload.role}
 
 @app.patch("/api/admin/casemgmt/users/{user_id}")
 def admin_update_department_user(user_id: int, payload: DepartmentUserUpdate, _: str=Depends(admin)):
