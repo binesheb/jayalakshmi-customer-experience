@@ -2,37 +2,49 @@
 set -Eeuo pipefail
 BASE_URL="${BASE_URL:-http://127.0.0.1:3004}"
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
-ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 
+[[ -n "$ADMIN_PASSWORD" ]] || { echo "ADMIN_PASSWORD must be supplied by the test environment." >&2; exit 2; }
+AUTH="$ADMIN_USERNAME:$ADMIN_PASSWORD"
 echo "Checking $BASE_URL"
 curl --silent --show-error --fail "$BASE_URL/api/health" | grep -q '"status":"ok'
-echo "PASS health endpoint"
+echo "PASS database-backed health endpoint"
 
-status="$(curl --silent --show-error -o /dev/null -w '%{http_code}' \
-  --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" "$BASE_URL/api/admin/summary")"
-if [[ "$status" != "200" ]]; then
-  echo "FAIL administrator authentication (HTTP $status)" >&2
-  exit 1
-fi
-echo "PASS administrator authentication"
+status="$(curl --silent --show-error -o /dev/null -w '%{http_code}' --user "$AUTH" "$BASE_URL/api/admin/summary")"
+[[ "$status" == "200" ]] || { echo "FAIL administrator authentication (HTTP $status)" >&2; exit 1; }
+echo "PASS administrator authentication and dashboard"
 
 curl --silent --show-error --fail "$BASE_URL/api/branding" | grep -q '"logo_url":null'
 echo "PASS public branding configuration"
 
 python -c 'import base64; open("/tmp/jcx-logo.png","wb").write(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pXcAAAAASUVORK5CYII="))'
-curl --silent --show-error --fail --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" -F "file=@/tmp/jcx-logo.png;type=image/png" "$BASE_URL/api/admin/branding/logo" | grep -q '"uploaded":true'
+curl --silent --show-error --fail --user "$AUTH" -F "file=@/tmp/jcx-logo.png;type=image/png" "$BASE_URL/api/admin/branding/logo" | grep -q '"uploaded":true'
 curl --silent --show-error --fail "$BASE_URL/branding/logo.png" -o /dev/null
-echo "PASS authenticated logo upload and public asset serving"
+echo "PASS authenticated branding upload and asset serving"
 
-curl --silent --show-error --fail --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" -X POST "$BASE_URL/api/admin/notifications/test" | grep -q '"created":true'
-curl --silent --show-error --fail --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" "$BASE_URL/api/admin/notifications?limit=5" | grep -q '"Test notification"'
+curl --silent --show-error --fail --user "$AUTH" -X POST "$BASE_URL/api/admin/notifications/test" | grep -q '"created":true'
+curl --silent --show-error --fail --user "$AUTH" "$BASE_URL/api/admin/notifications?limit=5" | grep -q '"Test notification"'
 echo "PASS admin notification creation and retrieval"
 
-curl --silent --show-error --fail -X POST "$BASE_URL/api/events" \
-  -H 'Content-Type: application/json' \
-  -d '{"event":"page_view","showroom":"palarivattom","source":"smoke-test","campaign":"","qr":""}' \
-  | grep -q '"accepted":true'
+curl --silent --show-error --fail "$BASE_URL/api/showrooms" | python -c 'import json,sys; d=json.load(sys.stdin); assert len(d["showrooms"]) == 6, f"Expected six seeded showrooms, got {len(d[\"showrooms\"])}"; print("PASS six showroom seed records")'
+
+curl --silent --show-error --fail -X POST "$BASE_URL/api/events" -H 'Content-Type: application/json' \
+  -d '{"event":"page_view","showroom":"pvm","source":"smoke-test","campaign":"","qr":""}' | grep -q '"accepted":true'
 echo "PASS event ingestion"
-curl --silent --show-error --fail --user "$ADMIN_USERNAME:$ADMIN_PASSWORD" "$BASE_URL/api/admin/notifications?limit=10" | grep -q '"Customer opened feedback page"'
-echo "PASS customer activity creates admin toast notification"
-echo "Smoke tests passed."
+
+FEEDBACK_RESPONSE="$(curl --silent --show-error --fail -X POST "$BASE_URL/api/feedback" -H 'Content-Type: application/json' \
+  -d '{"showroom":"pvm","rating":null,"message":"Automated PostgreSQL integration test feedback.","customer_name":"CI Test","phone":"919876543210"}')"
+REFERENCE="$(printf '%s' "$FEEDBACK_RESPONSE" | python -c 'import json,sys; print(json.load(sys.stdin)["reference"])')"
+[[ -n "$REFERENCE" ]]
+curl --silent --show-error --fail --user "$AUTH" "$BASE_URL/api/admin/cases" | grep -q "$REFERENCE"
+echo "PASS unrated customer feedback and case creation"
+
+curl --silent --show-error --fail --user "$AUTH" -X PATCH "$BASE_URL/api/admin/cases/$REFERENCE" \
+  -H 'Content-Type: application/json' -d '{"status":"assigned","assigned_to":"CI Test Agent","internal_note":"Automated test"}' | grep -q '"status":"assigned"'
+curl --silent --show-error --fail --user "$AUTH" -X PATCH "$BASE_URL/api/admin/cases/$REFERENCE" \
+  -H 'Content-Type: application/json' -d '{"status":"resolved","assigned_to":"CI Test Agent","internal_note":"Automated test resolved"}' | grep -q '"status":"resolved"'
+echo "PASS case assignment and resolution lifecycle"
+
+curl --silent --show-error --fail --user "$AUTH" "$BASE_URL/api/admin/notifications?limit=20" | grep -q '"Customer opened feedback page"'
+echo "PASS customer activity creates admin notification"
+echo "PostgreSQL integration smoke tests passed."
