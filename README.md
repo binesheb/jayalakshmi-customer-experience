@@ -64,10 +64,11 @@ Save the generated administrator password securely. The installer does not set a
 
 ## PostgreSQL and network design
 
-- PostgreSQL 17 runs as a separate Compose service.
-- PostgreSQL has no published host port.
-- The application and database communicate over a dedicated internal Docker network.
-- The application publishes only the selected host port to the host so the existing Mailcow Nginx reverse proxy can reach it.
+- PostgreSQL 17 runs as a separate Compose service with no published host port.
+- PostgreSQL and the API communicate over a dedicated Docker network marked `internal: true`.
+- The API is not directly published to the host and has no attachment to the external frontend network.
+- A dedicated Nginx frontend container is attached to both the internal API network and a separate standard bridge network; only Nginx publishes the selected host port.
+- This frontend network arrangement avoids Docker port-publishing failures for containers attached only to an internal network while keeping the database and API isolated.
 - PostgreSQL data and uploaded branding use separate persistent Docker volumes.
 - Database timestamps are stored as `TIMESTAMPTZ`; reporting-day grouping uses `Asia/Kolkata`.
 - The application uses parameterised psycopg queries and a least-privilege PostgreSQL application account.
