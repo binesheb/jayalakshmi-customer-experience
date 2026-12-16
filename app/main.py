@@ -152,7 +152,7 @@ def init_db() -> None:
         conn.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS department_id BIGINT")
         conn.execute("INSERT INTO admin_preferences(id,toast_enabled,updated_at) VALUES(1,TRUE,?) ON CONFLICT(id) DO NOTHING",
                      (now.isoformat(),))
-        conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?) RETURNING id ON CONFLICT(name) DO NOTHING",
+        conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?) ON CONFLICT(name) DO NOTHING",
                      ("Customer Care", now.isoformat()))
         if not ADMIN_USER or len(ADMIN_PASSWORD) < 16:
             raise RuntimeError("Set ADMIN_USERNAME and ADMIN_PASSWORD (minimum 16 characters) in .env before startup.")
@@ -278,7 +278,8 @@ def list_admin_notifications(_: str = Depends(admin), after_id: int = Query(0, g
         now = datetime.now(timezone.utc)
         for row in conn.execute("SELECT reference,showroom,created_at,status,assigned_to FROM feedback WHERE status <> 'resolved'").fetchall():
             try:
-                age = now - datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+                created_at = row["created_at"] if isinstance(row["created_at"], datetime) else datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+                age = now - created_at
             except (TypeError, ValueError):
                 continue
             sr = conn.execute("SELECT name FROM showrooms WHERE slug=?", (row["showroom"],)).fetchone()
@@ -525,8 +526,8 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
         feedback_args = [since] + ([showroom] if showroom else [])
         total_feedback = conn.execute("SELECT COUNT(*) FROM feedback WHERE " + feedback_filter, feedback_args).fetchone()[0]
         sla = conn.execute(
-            "SELECT AVG((EXTRACT(EPOCH FROM (first_response_at-created_at))/60.0)*1440) AS avg_first_response_minutes, "
-            "AVG((EXTRACT(EPOCH FROM (resolved_at-created_at))/60.0)*1440) AS avg_resolution_minutes "
+            "SELECT AVG(EXTRACT(EPOCH FROM (first_response_at-created_at))/60.0) AS avg_first_response_minutes, "
+            "AVG(EXTRACT(EPOCH FROM (resolved_at-created_at))/60.0) AS avg_resolution_minutes "
             "FROM feedback WHERE " + feedback_filter, feedback_args
         ).fetchone()
 
