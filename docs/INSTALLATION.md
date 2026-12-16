@@ -1,220 +1,91 @@
-# Installation and Deployment Guide
+# Fresh installation — PostgreSQL
 
-This guide covers a fresh Ubuntu installation and the established JSPL production deployment. Read the safety notes before running commands.
+## Scope
 
-## 1. Before you begin
+This is a fresh PostgreSQL deployment. It does not migrate or import the previous SQLite database. Existing SQLite records are intentionally not adapted. The installer creates a new empty PostgreSQL database and seeds six showroom identities plus the Customer Care department.
 
-For the JSPL production deployment, the known configuration is:
+## Preconditions
 
-| Item | Value |
-|---|---|
-| Host | `jsplserver` |
-| OS | Ubuntu 26.04.1 LTS |
-| Repository | `/mnt/storage/appdata/jayalakshmi-customer-experience` |
-| Public URL | `https://feedback.jayalakshmi.in` |
-| Compose service | `customer-experience` |
-| Container | `jayalakshmi-customer-experience` |
-| Host application port | `3004` |
-| Container port | `8000` |
-| Database | `/data/customer-experience.db` in the persistent volume |
-| Public TLS/reverse proxy | Mailcow Nginx |
+- Ubuntu host with Docker Engine and Docker Compose v2, or permission for the installer to start the existing Docker service.
+- Git, curl, Python 3 and OpenSSL.
+- An available TCP host port for the application.
+- Mailcow Nginx and TLS are already configured for `feedback.jayalakshmi.in`.
+- The host has sufficient free disk space for PostgreSQL and branding volumes.
 
-You need:
-- Ubuntu with sudo access.
-- Outbound internet access for GitHub, package repositories and container image builds.
-- A DNS record for the public hostname pointing to the server.
-- Docker Engine and Docker Compose v2 (the installer can install Ubuntu packages if Docker is absent).
-- A free host TCP port.
-- A secure method to store administrator credentials.
-
-**Do not proceed with a fresh install over an existing production data directory unless you have confirmed the existing repository, `.env` and Docker volume are the intended ones.** Do not delete an existing volume to make installation succeed.
-
-## 2. Fresh installation on Ubuntu
-
-Run as a sudo-capable account:
+## Install
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y git
-git clone https://github.com/binesheb/jayalakshmi-customer-experience.git
+sudo mkdir -p /mnt/storage/appdata
+cd /mnt/storage/appdata
+sudo git clone --branch postgresql-fresh-install --single-branch https://github.com/binesheb/jayalakshmi-customer-experience.git
 cd jayalakshmi-customer-experience
 sudo bash install.sh
 ```
 
-The installer:
-1. Requires root (invoke with `sudo`).
-2. Prompts for a host port (default 3004) and validates its range.
-3. Installs Git, curl, Docker and the Docker Compose v2 plugin if missing.
-4. Enables and starts Docker.
-5. Clones the repository or fast-forwards a clean existing checkout.
-6. Creates `.env` only when absent; existing `.env` values and credentials are preserved, except the explicitly selected `APP_PORT`.
-7. Adds missing defaults without overwriting existing administrator credentials.
-8. Protects `.env` with mode 600.
-9. Validates Compose, builds and starts only the `customer-experience` service.
-10. Polls `/api/health` and prints the dashboard and portal URLs.
+The installer asks for an application host port (default 3004). It attempts to bind that port on the host. If the port is busy or unavailable, it loops and asks for another. It then asks for the administrator username.
 
-The installer is not the routine update mechanism. Use `update.sh` for production updates. It never removes Docker volumes. If `.env` already exists, the installer does not reset the admin password.
+The installer generates:
+- Administrator password: 24 random bytes encoded as hexadecimal.
+- PostgreSQL password: 32 random bytes encoded as hexadecimal.
+- Database name: `jayalakshmi_customer_experience`.
+- Database user: `jcx_app`.
 
-For a new installation behind a reverse proxy, choose a host port that is not already used. Configure the proxy separately; the installer does not configure DNS, TLS or Mailcow.
+The installer writes these values to `.env` with file mode 0600. It prints the administrator password only after the application health check succeeds. Save it in the approved company password manager.
 
-### First login
+## Services and storage
 
-On a newly created database, the app seeds the initial system administrator from `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env`. The installer currently sets:
+| Service | Purpose | Host port |
+|---|---|---|
+| `db` | PostgreSQL 17 | Not published |
+| `customer-experience` | FastAPI application | Selected port → container 8000 |
 
-- Username: `admin`
-- Password: `admin`
+Persistent volumes:
+- `customer_experience_postgres`: PostgreSQL database files.
+- `customer_experience_branding`: uploaded logo/favicon files.
 
-Sign in, open **Administrator account**, and immediately replace the default credentials with a unique strong password. Sign out and sign back in to verify the new credentials.
+The database and app communicate on a dedicated internal Docker network. Do not publish port 5432. The app host port remains reachable to the existing Mailcow Nginx reverse proxy; do not change Mailcow's 80/443 bindings.
 
-The password is stored as a PBKDF2 hash in SQLite. The database is authoritative after initial seeding. Editing `.env`, rebuilding the image or rerunning the installer does not replace an existing administrator credential record.
-
-**Production note:** the current JSPL production account was configured after installation. Do not assume its username or password is `admin` / `admin`; use the active credentials issued to the authorised administrator.
-
-## 3. Deploy/update the existing JSPL production checkout
-
-Use the established application directory, not a similarly named directory elsewhere under `/mnt/storage`.
+## Verify
 
 ```bash
-sudo su
-cd /mnt/storage/appdata/jayalakshmi-customer-experience
-pwd
-git status --short
-```
-
-Confirm `pwd` prints exactly:
-
-```text
-/mnt/storage/appdata/jayalakshmi-customer-experience
-```
-
-The status output must be empty before the updater runs. If it shows modified or staged files, stop and inspect the changes. Do not discard unknown work.
-
-If a specific local edit has been reviewed and is intentionally being discarded because the canonical version is already committed on GitHub, restore only that path. Example for the previously corrected SQL file:
-
-```bash
-git restore --source=HEAD --staged --worktree -- app/main.py
-git status --short
-```
-
-Then run:
-
-```bash
-bash update.sh
-```
-
-The updater fetches `origin/main`, only fast-forwards, validates Compose, creates a consistent SQLite online backup from a running app container, builds the service, applies the update and waits for health. The backup is written to the repository's ignored `backups/` directory with mode 600; the seven newest pre-update backups are retained. It does not delete the persistent volume or reset the database. If the health check fails, it prints service status and logs; the pre-update database backup remains available for a controlled recovery.
-
-Do not run `install.sh` as an update command. Do not run `reset-data.sh` as a deployment or repair command.
-
-## 4. Production reverse proxy and HTTPS
-
-The JSPL production service is exposed publicly through the existing Mailcow Nginx reverse proxy:
-
-- Public origin: `https://feedback.jayalakshmi.in`
-- Mailcow Nginx owns host ports 80 and 443.
-- Virtual host file: `/opt/mailcow-dockerized/data/conf/nginx/feedback.conf`
-- Upstream: `http://172.22.1.1:3004`
-- Application container listens on port 8000; Compose maps host port 3004 to it.
-- `PUBLIC_BASE_URL` is `https://feedback.jayalakshmi.in`.
-
-The hostname is included in Mailcow's `ADDITIONAL_SAN` and uses the existing HTTP-01 ACME flow. This is an individual-hostname certificate, not a wildcard certificate.
-
-**Do not:**
-- Bind another proxy to ports 80 or 443.
-- Change Mailcow port mappings to accommodate this application.
-- manually overwrite certificate or private-key files.
-- Remove the feedback hostname from Mailcow's certificate configuration.
-- expose port 3004 directly to the public internet unless there is a deliberate, reviewed reason.
-
-If reverse-proxy configuration needs changing, back up the existing file and follow the Mailcow-specific operational procedure. Do not improvise edits to Mailcow's generated configuration.
-
-## 5. Environment configuration
-
-The example file is `.env.example`:
-
-| Variable | Meaning |
-|---|---|
-| `APP_PORT` | Host-side port mapped to container port 8000; required |
-| `PUBLIC_BASE_URL` | Canonical public origin |
-| `ADMIN_USERNAME` | Initial admin username used only when no admin row exists |
-| `ADMIN_PASSWORD` | Initial admin password used only when no admin row exists |
-| `APP_TIMEZONE` | Reporting/display timezone; database timestamps are stored in UTC |
-
-Protect the real `.env`:
-
-```bash
-chmod 600 .env
-```
-
-Never commit `.env`, paste its contents into chat, or include secrets in support logs. Do not edit production administrator values in `.env` expecting the existing SQLite credentials to change.
-
-## 6. Verify the deployment
-
-From the repository directory:
-
-```bash
-docker compose ps
-curl -fsS http://127.0.0.1:3004/api/health
+sudo docker compose ps
+sudo docker compose logs --tail=120 db
+sudo docker compose logs --tail=120 customer-experience
+curl -fsS http://127.0.0.1:<APP_PORT>/api/health
 curl -fsS https://feedback.jayalakshmi.in/api/health
-docker compose logs --tail=120 customer-experience
 ```
 
-Expected:
-- The Compose service is running (and healthy if the health check is shown).
-- Both health URLs return HTTP 200 with healthy JSON.
-- Logs do not show a repeating startup exception.
+Replace `<APP_PORT>` with the value entered during installation. Confirm the admin dashboard, all six showroom URLs, optional-rating feedback submission, department portal and dashboard analytics.
 
-Verify authenticated admin APIs without putting a password in shell history:
+## Backup
+
+Create a manual logical backup:
 
 ```bash
-curl -sS -u jsplitadmin \
-  -w '\nHTTP_STATUS:%{http_code}\n' \
-  'https://feedback.jayalakshmi.in/api/admin/summary?days=30'
-
-curl -sS -u jsplitadmin \
-  -w '\nHTTP_STATUS:%{http_code}\n' \
-  'https://feedback.jayalakshmi.in/api/admin/cases'
+mkdir -p backups
+chmod 700 backups
+sudo docker compose exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "backups/manual-$(date +%Y%m%d-%H%M%S).sql"
+chmod 600 backups/*.sql
 ```
 
-Curl prompts for the password. Use the authorised production username; `jsplitadmin` is the known production username at the time this guide was written. Never share the password or the command prompt's secret input.
+Verify the dump is non-empty and copy it to approved encrypted off-host storage. Perform periodic restore drills into an isolated test database. Do not share backups; they may contain customer personal information.
 
-Finally, sign in to the browser dashboard and confirm that existing feedback records, cases and showroom names are visible.
+## Update
 
-## 7. Safe SQLite backup
+Run `sudo bash update.sh` from the repository directory. It checks the Git worktree, takes a PostgreSQL logical backup, fast-forwards the selected branch, builds and recreates only the app service, and waits for health. It does not delete database or branding volumes.
 
-The app uses SQLite in WAL mode. Do not copy only the live database file while writes may be in progress; committed pages may still be in the WAL file.
+## Recovery
 
-A safe approach is to use SQLite's online backup API from inside the running application container. The `update.sh` script now automatically creates a consistent pre-update backup in the host repository's `backups/` directory. Keep separate encrypted off-host backups as well; local backups do not protect against host or disk failure.
+If the app fails to start:
+1. Do not delete volumes or run Docker prune.
+2. Capture `docker compose ps` and logs for both services.
+3. Confirm `.env` exists and has mode 0600.
+4. Confirm PostgreSQL is healthy.
+5. Keep the PostgreSQL backup created before the update.
+6. Roll back code only after confirming schema compatibility; do not restore a dump over the live database without a maintenance plan.
 
-```bash
-cd /mnt/storage/appdata/jayalakshmi-customer-experience
-docker exec jayalakshmi-customer-experience python -c 'import sqlite3; src=sqlite3.connect("/data/customer-experience.db"); dst=sqlite3.connect("/data/customer-experience-backup.db"); src.backup(dst); dst.close(); src.close(); print("SQLite backup created")'
-docker cp jayalakshmi-customer-experience:/data/customer-experience-backup.db ./customer-experience-backup.db
-chmod 600 ./customer-experience-backup.db
-```
+## Not supported in this release
 
-Move the backup to approved off-host storage. Verify that the file exists and is non-empty. Do not leave unprotected customer data in a broadly accessible directory. Remove the temporary in-volume backup only after confirming the off-host copy, using a deliberate, reviewed command.
-
-For a restore, stop writes, preserve a separate copy of the current database, restore into the correct persistent volume and verify the application in a controlled maintenance window. Do not overwrite the live database based on an unverified backup.
-
-## 8. Smoke-test warning
-
-`scripts/smoke-test.sh` is mutating, not read-only. It uploads a test logo, creates notifications and records an analytics event. Use it only against a disposable test environment or when you explicitly accept the generated test data. For production, use the non-mutating health/API checks in section 6.
-
-## 9. Destructive reset — never as routine troubleshooting
-
-`reset-data.sh` is deliberately destructive. It requires two explicit confirmations, validates the expected Compose service and the exact named `/data` volume, creates a protected SQLite online backup in `backups/`, then stops/removes only the Customer Experience container and deletes only that validated data volume. It recreates the app with a clean database seeded with `admin` / `admin`. The backup still contains the old customer data and must be secured/retained or securely deleted under company policy. Never use this script for routine troubleshooting.
-
-Do not use it to fix authentication, SQL, dashboard loading, API or deployment problems. Back up and obtain explicit approval before any intentional data reset.
-
-## 10. Mailcow or application service boundaries
-
-The Customer Experience app is one Docker Compose project. Mailcow is a separate mail infrastructure project. Do not run global Docker cleanup commands or stop Mailcow to troubleshoot the application. Use project-scoped commands from the Customer Experience repository:
-
-```bash
-docker compose ps
-docker compose logs --tail=120 customer-experience
-docker compose restart customer-experience
-```
-
-A restart does not delete the named volume. Avoid `docker system prune --volumes`, `docker volume prune`, and any command that removes volumes.
+- SQLite data migration/import.
+- Automated database point-in-time recovery.
+- Automated destructive data reset.
