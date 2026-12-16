@@ -145,8 +145,8 @@ def init_db() -> None:
                      (now.isoformat(),))
         conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?) ON CONFLICT(name) DO NOTHING",
                      ("Customer Care", now.isoformat()))
-        if not ADMIN_USER or len(ADMIN_PASSWORD) < 16:
-            raise RuntimeError("Set ADMIN_USERNAME and ADMIN_PASSWORD (minimum 16 characters) in .env before startup.")
+        if not ADMIN_USER or (ADMIN_PASSWORD != "admin" and len(ADMIN_PASSWORD) < 12):
+            raise RuntimeError("Set ADMIN_USERNAME and ADMIN_PASSWORD (minimum 12 characters, or the initial default password 'admin') in .env before startup.")
         conn.execute("INSERT INTO admin_credentials(id,username,password_hash,updated_at) VALUES(1,?,?,?) ON CONFLICT(id) DO NOTHING",
                      (ADMIN_USER, _password_hash(ADMIN_PASSWORD), now.isoformat()))
         # Migrate the former long showroom codes/slugs to the official three-letter codes.
