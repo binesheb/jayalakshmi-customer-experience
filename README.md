@@ -16,6 +16,8 @@ A self-hosted, multi-showroom customer feedback portal with persistent feedback 
 - Health endpoint: `/api/health`
 - Persistent database: SQLite at `/data/customer-experience.db` inside the container, on the Compose-managed `customer_experience_data` volume.
 
+**Administrator security:** fresh installations generate a unique random initial password and display it once. The application and Compose configuration reject missing or legacy default bootstrap passwords. Existing database credentials are preserved during upgrades. See the installation guide for first-login and reset procedures.
+
 **Production rule:** never run `docker compose down -v`, `reset-data.sh`, or manually remove the database volume as part of an update or troubleshooting. These actions destroy customer feedback and operational records.
 
 ## Documentation

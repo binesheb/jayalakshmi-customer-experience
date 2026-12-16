@@ -2,6 +2,8 @@
 # Safe updater for Jayalakshmi Silks Customer Experience.
 # Fast-forward only; preserve .env and the persistent SQLite volume.
 set -Eeuo pipefail
+# Use the protected .env as the sole Compose credential source.
+unset ADMIN_PASSWORD
 
 REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
