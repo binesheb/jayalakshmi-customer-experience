@@ -1,7 +1,7 @@
 name: Build and validate
 on:
   push:
-    branches: [main, postgresql-fresh-install]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -29,7 +29,7 @@ jobs:
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: ci-admin-password-0123456789abcdef
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
@@ -40,6 +40,7 @@ jobs:
         run: python -m py_compile app/main.py
       - name: Validate shell scripts
         run: bash -n install.sh update.sh reset-data.sh scripts/smoke-test.sh
+      # This test suite writes synthetic data only to the isolated CI PostgreSQL service.
       - name: Run PostgreSQL-backed API integration tests
         run: |
           python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 >/tmp/customer-experience.log 2>&1 &
