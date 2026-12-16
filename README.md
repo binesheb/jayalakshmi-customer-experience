@@ -76,7 +76,7 @@ Do not expose port 5432 or attach PostgreSQL to unrelated Docker networks.
 
 ## Reverse proxy
 
-Mailcow Nginx already owns host ports 80/443. Keep its existing TLS certificate and reverse-proxy configuration. The application host port is the upstream target. Do not install another reverse proxy or alter Mailcow's port bindings as part of this app deployment.
+Mailcow Nginx already owns host ports 80/443. Keep its existing TLS certificate and reverse-proxy configuration. The currently configured upstream is `http://172.22.1.1:3004`. If you select a different host port during installation, update the existing Mailcow feedback vhost upstream to `http://172.22.1.1:<APP_PORT>` before public cutover; the installer prints this warning. Do not install another reverse proxy or alter Mailcow's 80/443 bindings.
 
 ## Routine operations
 
