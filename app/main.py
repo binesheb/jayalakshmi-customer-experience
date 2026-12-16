@@ -626,6 +626,15 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
             args
         ).fetchall()
 
+        rating_points = conn.execute(
+            "SELECT e.event_id, e.showroom, COALESCE(s.name,e.showroom) AS showroom_name, e.rating, e.created_at "
+            "FROM events e LEFT JOIN showrooms s ON s.slug=e.showroom "
+            "WHERE e.created_at >= ? AND e.event_name='rating_selected' AND e.rating BETWEEN 1 AND 5"
+            + (" AND e.showroom = ?" if showroom else "")
+            + " ORDER BY e.created_at ASC LIMIT 5000",
+            [since] + ([showroom] if showroom else [])
+        ).fetchall()
+
         # Use independent correlated aggregates so event and feedback rows never
         # multiply each other when a showroom has many of both.
         showroom_sql = (
@@ -669,7 +678,7 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
             "submitted_feedback": total_feedback,
             "avg_first_response_minutes": round(sla["avg_first_response_minutes"], 1) if sla["avg_first_response_minutes"] is not None else None,
             "avg_resolution_minutes": round(sla["avg_resolution_minutes"], 1) if sla["avg_resolution_minutes"] is not None else None,
-            "daily_activity": [dict(x) for x in daily],
+            "daily_activity": [dict(x) for x in daily], "rating_points": [dict(x) for x in rating_points],
             "showroom_performance": [dict(x) for x in showroom_rows],
             "live_operations": dict(live_cases),
             "case_aging": dict(case_aging)}
