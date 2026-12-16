@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # PostgreSQL-aware fast-forward updater. Preserves both database and branding volumes.
+# This script is for upgrades only; use install.sh only for a new, empty deployment.
+# Never add volume deletion or Docker-wide cleanup to this updater.
 set -Eeuo pipefail
 BRANCH="${UPDATE_BRANCH:-main}"
 INSTALL_DIR="${INSTALL_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
@@ -29,6 +31,7 @@ REMOTE="$(git rev-parse "origin/$BRANCH")"
 git merge-base --is-ancestor "$CURRENT" "$REMOTE" || [[ "$CURRENT" == "$REMOTE" ]] || die "Remote is not a fast-forward."
 mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
 BACKUP="$BACKUP_DIR/pre-update-$(date '+%Y%m%d-%H%M%S').sql"
+# Require a running database and a non-empty logical backup before changing code.
 if docker compose ps --status running --services | grep -qx db; then
   log "Creating PostgreSQL logical backup before update ..."
   docker compose exec -T db sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > "$BACKUP"
@@ -37,6 +40,7 @@ if docker compose ps --status running --services | grep -qx db; then
 else
   die "PostgreSQL is not running; refusing to update without a database backup."
 fi
+# Fast-forward only: refuse history rewrites or divergent production changes.
 if [[ "$CURRENT" != "$REMOTE" ]]; then
   git merge --ff-only "origin/$BRANCH"
 fi
@@ -44,6 +48,7 @@ log "Building updated application image ..."
 docker compose build customer-experience
 log "Applying update to the application service ..."
 docker compose up -d --no-deps customer-experience
+# Verify the application endpoint after the container replacement.
 HEALTHY=false
 for ((i=1;i<=HEALTH_ATTEMPTS;i++)); do
   if curl --silent --fail --max-time 5 "http://127.0.0.1:$APP_PORT/api/health" >/dev/null 2>&1; then HEALTHY=true; break; fi
