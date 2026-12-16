@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Fresh PostgreSQL deployment. Does not import or touch legacy SQLite data.
+# IMPORTANT: this is not an upgrade script. It refuses to overwrite an existing .env.
+# Keep this script conservative: never delete Docker volumes or unrelated JSPL services here.
 set -Eeuo pipefail
 REPO_URL="${REPO_URL:-https://github.com/binesheb/jayalakshmi-customer-experience.git}"
 BRANCH="${INSTALL_BRANCH:-main}"
@@ -16,6 +18,8 @@ for cmd in git docker curl python3 openssl; do command -v "$cmd" >/dev/null 2>&1
 docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required."
 systemctl is-active --quiet docker || systemctl enable --now docker
 
+# Reuse an existing repository checkout only when its worktree is clean.
+# The install branch defaults to main; INSTALL_BRANCH is intended for controlled testing.
 if [[ -d "$INSTALL_DIR/.git" ]]; then
   cd "$INSTALL_DIR"
   export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$INSTALL_DIR"
@@ -62,12 +66,15 @@ done
 read -r -p "Administrator username [admin]: " ADMIN_USERNAME
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
 [[ "$ADMIN_USERNAME" =~ ^[A-Za-z0-9._@-]{3,64}$ ]] || die "Username must be 3-64 characters (letters, numbers, dot, underscore, @ or hyphen)."
+# The requested admin/admin fallback is retained for initial bootstrap compatibility.
+# Rotate this credential immediately after first login on any publicly reachable instance.
 read -r -s -p "Administrator password [admin]: " ADMIN_PASSWORD
 printf '\n'
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-admin}"
 if [[ "$ADMIN_PASSWORD" != "admin" && ${#ADMIN_PASSWORD} -lt 12 ]]; then
   die "Choose a custom administrator password of at least 12 characters, or leave it blank to use the initial default admin/admin."
 fi
+# Generate a database-only secret; hexadecimal avoids URL/.env delimiter issues.
 POSTGRES_PASSWORD="$(openssl rand -hex 32)"
 umask 077
 cat > .env <<ENV
@@ -81,12 +88,14 @@ POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 APP_TIMEZONE=Asia/Kolkata
 ENV
 chmod 600 .env
+# Keep the environment file private; it contains both administrator and database secrets.
 log "Validating Docker Compose configuration ..."
 docker compose config --quiet || die "Compose configuration is invalid."
 log "Building the application image ..."
 docker compose build customer-experience
 log "Starting PostgreSQL, the application, and the isolated Nginx frontend ..."
 docker compose up -d --remove-orphans
+ # Health is checked through the published frontend, not by bypassing the proxy.
 HEALTHY=false
 for ((i=1;i<=60;i++)); do
   if docker compose port frontend 80 2>/dev/null | grep -Eq ":(${APP_PORT})$" && curl --silent --fail --max-time 5 "http://127.0.0.1:$APP_PORT/api/health" >/dev/null 2>&1; then HEALTHY=true; break; fi
