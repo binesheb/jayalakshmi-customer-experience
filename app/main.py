@@ -13,8 +13,8 @@ from pathlib import Path
 from typing import Optional
 
 import psycopg
-from psycopg.rows import dict_row
 from psycopg.errors import UniqueViolation
+
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, UploadFile, File, status
 from fastapi.responses import FileResponse
@@ -33,6 +33,18 @@ ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 BRANDING_DIR = Path(os.getenv("BRANDING_PATH", "/data/branding"))
 security = HTTPBasic()
 app = FastAPI(title="Jayalakshmi Silks Customer Experience API", version="2.0.0")
+
+
+class CompatRow(dict):
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return tuple(self.values())[key]
+        return super().__getitem__(key)
+
+
+def row_factory(cursor):
+    columns = [column.name for column in cursor.description]
+    return lambda values: CompatRow(zip(columns, values))
 
 
 class DB:
@@ -62,7 +74,7 @@ class DB:
 
 @contextmanager
 def db():
-    connection = psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
+    connection = psycopg.connect(DATABASE_URL, row_factory=row_factory, connect_timeout=10)
     wrapped = DB(connection)
     try:
         yield wrapped
@@ -76,7 +88,7 @@ def db():
 
 def _notify(conn, notification_type: str, title: str, message: str, reference: str = "", showroom: str = "", created_at: str | None = None):
     stamp = created_at or datetime.now(timezone.utc).isoformat()
-    conn.execute("INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?)",
+    conn.execute("INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?) RETURNING id",
                  (notification_type, title, message, reference or "", showroom or "", stamp))
 
 
@@ -140,7 +152,7 @@ def init_db() -> None:
         conn.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS department_id BIGINT")
         conn.execute("INSERT INTO admin_preferences(id,toast_enabled,updated_at) VALUES(1,TRUE,?) ON CONFLICT(id) DO NOTHING",
                      (now.isoformat(),))
-        conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?) ON CONFLICT(name) DO NOTHING",
+        conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?) RETURNING id ON CONFLICT(name) DO NOTHING",
                      ("Customer Care", now.isoformat()))
         if not ADMIN_USER or len(ADMIN_PASSWORD) < 16:
             raise RuntimeError("Set ADMIN_USERNAME and ADMIN_PASSWORD (minimum 16 characters) in .env before startup.")
@@ -256,7 +268,7 @@ def update_admin_preferences(payload: AdminPreferencesUpdate, _: str = Depends(a
     with db() as conn:
         conn.execute("INSERT INTO admin_preferences(id,toast_enabled,updated_at) VALUES(1,?,?) "
                      "ON CONFLICT(id) DO UPDATE SET toast_enabled=excluded.toast_enabled,updated_at=excluded.updated_at",
-                     (int(payload.toast_enabled), datetime.now(timezone.utc).isoformat()))
+                     (payload.toast_enabled, datetime.now(timezone.utc).isoformat()))
     return {"updated": True, "toast_enabled": payload.toast_enabled}
 
 
@@ -264,7 +276,7 @@ def update_admin_preferences(payload: AdminPreferencesUpdate, _: str = Depends(a
 def list_admin_notifications(_: str = Depends(admin), after_id: int = Query(0, ge=0), limit: int = Query(30, ge=1, le=100)):
     with db() as conn:
         now = datetime.now(timezone.utc)
-        for row in conn.execute("SELECT reference,showroom,created_at,status,assigned_to FROM feedback WHERE status!='resolved'").fetchall():
+        for row in conn.execute("SELECT reference,showroom,created_at,status,assigned_to FROM feedback WHERE status <> 'resolved'").fetchall():
             try:
                 age = now - datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
             except (TypeError, ValueError):
@@ -291,10 +303,10 @@ def create_test_notification(_: str = Depends(admin)):
     now = datetime.now(timezone.utc).isoformat()
     with db() as conn:
         cur = conn.execute(
-            "INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?)",
+            "INSERT INTO admin_notifications(notification_type,title,message,reference,showroom,created_at) VALUES(?,?,?,?,?,?) RETURNING id",
             ("test", "Test notification", "Your admin toast notifications are working.", "", "", now),
         )
-    return {"created": True, "id": cur.lastrowid}
+    return {"created": True, "id": cur.fetchone()["id"]}
 
 
 @app.post("/api/admin/notifications/read")
@@ -308,10 +320,10 @@ def mark_admin_notifications_read(_: str = Depends(admin)):
 @app.get("/api/showrooms")
 def list_public_showrooms():
     with db() as conn:
-        rows = conn.execute("SELECT id,name,code,slug,business_id,response_promise FROM showrooms WHERE active=1 ORDER BY name").fetchall()
+        rows = conn.execute("SELECT id,name,code,slug,business_id,response_promise FROM showrooms WHERE active=TRUE ORDER BY name").fetchall()
         aliases = conn.execute(
             "SELECT a.old_slug AS slug,s.slug AS canonical_slug,s.name,s.business_id,s.response_promise "
-            "FROM showroom_aliases a JOIN showrooms s ON s.id=a.showroom_id WHERE s.active=1"
+            "FROM showroom_aliases a JOIN showrooms s ON s.id=a.showroom_id WHERE s.active=TRUE"
         ).fetchall()
     return {"showrooms": [dict(row) for row in rows], "aliases": [dict(row) for row in aliases]}
 
@@ -325,12 +337,12 @@ def create_showroom(payload: ShowroomCreate, _: str = Depends(admin)):
     with db() as conn:
         try:
             cur = conn.execute(
-                "INSERT INTO showrooms(name,code,slug,business_id,response_promise,created_at) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO showrooms(name,code,slug,business_id,response_promise,created_at) VALUES(?,?,?,?,?,?) RETURNING id",
                 (name, code, slug, payload.business_id.strip(), payload.response_promise.strip(), now),
             )
-        except sqlite3.IntegrityError:
+        except UniqueViolation:
             raise HTTPException(409, "That showroom code or URL already exists. Choose another short code.")
-    return {"created": True, "showroom": {"id": cur.lastrowid, "name": name, "code": code, "slug": slug,
+    return {"created": True, "showroom": {"id": cur.fetchone()["id"], "name": name, "code": code, "slug": slug,
             "business_id": payload.business_id.strip(), "url": f"{PUBLIC_BASE_URL}/{slug}"}}
 
 
@@ -356,21 +368,21 @@ def update_showroom(showroom_id: int, payload: ShowroomUpdate, _: str = Depends(
             if alias_owner and alias_owner["showroom_id"] != showroom_id:
                 raise HTTPException(409, "That short code is reserved by an existing showroom URL.")
             conn.execute(
-                "INSERT OR IGNORE INTO showroom_aliases(old_slug,showroom_id,created_at) VALUES(?,?,?)",
+                "INSERT INTO showroom_aliases(old_slug,showroom_id,created_at) VALUES(?,?,?) ON CONFLICT(old_slug) DO NOTHING",
                 (old_slug, showroom_id, datetime.now(timezone.utc).isoformat()),
             )
             try:
                 conn.execute("UPDATE showrooms SET name=?,code=?,slug=?,business_id=?,response_promise=?,active=? WHERE id=?",
-                             (name, code, new_slug, payload.business_id.strip(), payload.response_promise.strip(), int(payload.active), showroom_id))
-            except sqlite3.IntegrityError:
+                             (name, code, new_slug, payload.business_id.strip(), payload.response_promise.strip(), payload.active, showroom_id))
+            except UniqueViolation:
                 raise HTTPException(409, "That short code or URL is already in use.")
             conn.execute("UPDATE events SET showroom=? WHERE showroom=?", (new_slug, old_slug))
             conn.execute("UPDATE feedback SET showroom=? WHERE showroom=?", (new_slug, old_slug))
         else:
             try:
                 conn.execute("UPDATE showrooms SET name=?,code=?,business_id=?,response_promise=?,active=? WHERE id=?",
-                             (name, code, payload.business_id.strip(), payload.response_promise.strip(), int(payload.active), showroom_id))
-            except sqlite3.IntegrityError:
+                             (name, code, payload.business_id.strip(), payload.response_promise.strip(), payload.active, showroom_id))
+            except UniqueViolation:
                 raise HTTPException(409, "That short code is already in use.")
         updated = conn.execute("SELECT id,name,code,slug,business_id,response_promise,active FROM showrooms WHERE id=?", (showroom_id,)).fetchone()
     return {"updated": True, "showroom": {**dict(updated), "url": f"{PUBLIC_BASE_URL}/{updated['slug']}"}}
@@ -457,9 +469,9 @@ def submit_feedback(payload: FeedbackIn):
     created_at = datetime.now(timezone.utc).isoformat()
     with db() as conn:
         showroom_row = conn.execute(
-            "SELECT id,name,slug FROM showrooms WHERE slug=? AND active=1 "
+            "SELECT id,name,slug FROM showrooms WHERE slug=? AND active=TRUE "
             "UNION ALL SELECT s.id,s.name,s.slug FROM showroom_aliases a "
-            "JOIN showrooms s ON s.id=a.showroom_id WHERE a.old_slug=? AND s.active=1 LIMIT 1",
+            "JOIN showrooms s ON s.id=a.showroom_id WHERE a.old_slug=? AND s.active=TRUE LIMIT 1",
             (payload.showroom, payload.showroom),
         ).fetchone()
         if not showroom_row:
@@ -513,18 +525,18 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
         feedback_args = [since] + ([showroom] if showroom else [])
         total_feedback = conn.execute("SELECT COUNT(*) FROM feedback WHERE " + feedback_filter, feedback_args).fetchone()[0]
         sla = conn.execute(
-            "SELECT AVG((julianday(first_response_at)-julianday(created_at))*1440) AS avg_first_response_minutes, "
-            "AVG((julianday(resolved_at)-julianday(created_at))*1440) AS avg_resolution_minutes "
+            "SELECT AVG((EXTRACT(EPOCH FROM (first_response_at-created_at))/60.0)*1440) AS avg_first_response_minutes, "
+            "AVG((EXTRACT(EPOCH FROM (resolved_at-created_at))/60.0)*1440) AS avg_resolution_minutes "
             "FROM feedback WHERE " + feedback_filter, feedback_args
         ).fetchone()
 
         # Daily activity is an event count, not a unique-customer count.
         daily = conn.execute(
-            "SELECT date(created_at) AS day, "
+            "SELECT (created_at AT TIME ZONE 'Asia/Kolkata')::date AS day, "
             "SUM(CASE WHEN event_name='page_view' THEN 1 ELSE 0 END) AS visits, "
             "SUM(CASE WHEN event_name='rating_selected' THEN 1 ELSE 0 END) AS ratings, "
             "SUM(CASE WHEN event_name='feedback_submitted' THEN 1 ELSE 0 END) AS feedback "
-            "FROM events WHERE " + where + " GROUP BY date(created_at) ORDER BY day",
+            "FROM events WHERE " + where + " GROUP BY (created_at AT TIME ZONE 'Asia/Kolkata')::date ORDER BY day",
             args
         ).fetchall()
 
@@ -557,22 +569,22 @@ def admin_summary(_: str = Depends(admin), showroom: Optional[str] = None, days:
         showroom_sql += "ORDER BY feedback_cases DESC, ratings DESC, s.name"
         showroom_rows = conn.execute(showroom_sql, showroom_args).fetchall()
 
-        live_filter = "status!='resolved'" + (" AND showroom=?" if showroom else "")
+        live_filter = "status <> 'resolved'" + (" AND showroom=?" if showroom else "")
         live_args = [showroom] if showroom else []
         live_cases = conn.execute(
             "SELECT COUNT(*) AS open_cases, "
             "SUM(CASE WHEN TRIM(COALESCE(assigned_to,''))='' THEN 1 ELSE 0 END) AS unassigned, "
             "SUM(CASE WHEN rating<=3 THEN 1 ELSE 0 END) AS low_rating, "
-            "SUM(CASE WHEN julianday('now')-julianday(created_at)>1 THEN 1 ELSE 0 END) AS over_24h, "
-            "SUM(CASE WHEN julianday('now')-julianday(created_at)>2 THEN 1 ELSE 0 END) AS over_48h, "
-            "MAX((julianday('now')-julianday(created_at))*24) AS oldest_open_hours "
+            "SUM(CASE WHEN EXTRACT(EPOCH FROM (NOW()-created_at))/86400.0>1 THEN 1 ELSE 0 END) AS over_24h, "
+            "SUM(CASE WHEN EXTRACT(EPOCH FROM (NOW()-created_at))/86400.0>2 THEN 1 ELSE 0 END) AS over_48h, "
+            "MAX((EXTRACT(EPOCH FROM (NOW()-created_at))/86400.0)*24) AS oldest_open_hours "
             "FROM feedback WHERE " + live_filter, live_args
         ).fetchone()
         case_aging = conn.execute(
             "SELECT "
-            "SUM(CASE WHEN julianday('now')-julianday(created_at)<=1 THEN 1 ELSE 0 END) AS under_24h, "
-            "SUM(CASE WHEN julianday('now')-julianday(created_at)>1 AND julianday('now')-julianday(created_at)<=2 THEN 1 ELSE 0 END) AS between_24_48h, "
-            "SUM(CASE WHEN julianday('now')-julianday(created_at)>2 THEN 1 ELSE 0 END) AS over_48h "
+            "SUM(CASE WHEN EXTRACT(EPOCH FROM (NOW()-created_at))/86400.0<=1 THEN 1 ELSE 0 END) AS under_24h, "
+            "SUM(CASE WHEN EXTRACT(EPOCH FROM (NOW()-created_at))/86400.0>1 AND EXTRACT(EPOCH FROM (NOW()-created_at))/86400.0<=2 THEN 1 ELSE 0 END) AS between_24_48h, "
+            "SUM(CASE WHEN EXTRACT(EPOCH FROM (NOW()-created_at))/86400.0>2 THEN 1 ELSE 0 END) AS over_48h "
             "FROM feedback WHERE " + live_filter, live_args
         ).fetchone()
     return {"period_days": days, "showroom": showroom or "all", "events": [dict(x) for x in events],
@@ -691,7 +703,7 @@ def case_actor(request: Request):
             "SELECT u.id,u.username,u.display_name,u.role,u.department_id,d.name AS department "
             "FROM casemgmt_sessions s JOIN department_users u ON u.id=s.user_id "
             "JOIN departments d ON d.id=u.department_id "
-            "WHERE s.token_hash=? AND s.expires_at>? AND u.active=1 AND d.active=1",
+            "WHERE s.token_hash=? AND s.expires_at>? AND u.active=TRUE AND d.active=TRUE",
             (_token_hash(token), datetime.now(timezone.utc).isoformat())
         ).fetchone()
     if not row:
@@ -775,7 +787,7 @@ def casemgmt_update_case(reference: str, payload: CasePortalUpdate, actor=Depend
             raise HTTPException(403, "You can update only cases assigned to you.")
         assignee = payload.assigned_to.strip() if actor["role"] == "department_admin" else actor["username"]
         if actor["role"] == "department_admin" and assignee:
-            valid = conn.execute("SELECT 1 FROM department_users WHERE username=? AND department_id=? AND active=1",
+            valid = conn.execute("SELECT 1 FROM department_users WHERE username=? AND department_id=? AND active=TRUE",
                                  (assignee, actor["department_id"])).fetchone()
             if not valid:
                 raise HTTPException(422, "Select an active user in your department.")
@@ -800,7 +812,7 @@ def casemgmt_update_case(reference: str, payload: CasePortalUpdate, actor=Depend
 @app.get("/api/casemgmt/department-users")
 def casemgmt_department_users(actor=Depends(case_actor)):
     with db() as conn:
-        rows = conn.execute("SELECT username,display_name,role FROM department_users WHERE department_id=? AND active=1 ORDER BY display_name",
+        rows = conn.execute("SELECT username,display_name,role FROM department_users WHERE department_id=? AND active=TRUE ORDER BY display_name",
                             (actor["department_id"],)).fetchall()
     return {"users":[dict(x) for x in rows]}
 
@@ -808,11 +820,11 @@ def casemgmt_department_users(actor=Depends(case_actor)):
 def admin_create_department(payload: DepartmentCreate, _: str=Depends(admin)):
     with db() as conn:
         try:
-            cur=conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?)",
+            cur=conn.execute("INSERT INTO departments(name,created_at) VALUES(?,?) RETURNING id",
                              (payload.name.strip(),datetime.now(timezone.utc).isoformat()))
-        except sqlite3.IntegrityError:
+        except UniqueViolation:
             raise HTTPException(409,"Department already exists.")
-    return {"created":True,"department_id":cur.lastrowid,"name":payload.name.strip()}
+    return {"created":True,"department_id":cur.fetchone()["id"],"name":payload.name.strip()}
 
 @app.get("/api/admin/casemgmt/users")
 def admin_list_department_users(_: str=Depends(admin)):
@@ -832,15 +844,15 @@ def admin_list_departments(_: str=Depends(admin)):
 @app.post("/api/admin/casemgmt/users", status_code=201)
 def admin_create_department_user(payload: DepartmentUserCreate, _: str=Depends(admin)):
     with db() as conn:
-        dept=conn.execute("SELECT id FROM departments WHERE id=? AND active=1",(payload.department_id,)).fetchone()
+        dept=conn.execute("SELECT id FROM departments WHERE id=? AND active=TRUE",(payload.department_id,)).fetchone()
         if not dept:
             raise HTTPException(404,"Active department not found.")
         try:
-            cur=conn.execute("INSERT INTO department_users(username,display_name,password_hash,role,department_id,created_at) VALUES(?,?,?,?,?,?)",
+            cur=conn.execute("INSERT INTO department_users(username,display_name,password_hash,role,department_id,created_at) VALUES(?,?,?,?,?,?) RETURNING id",
                              (payload.username.strip(),payload.display_name.strip(),_password_hash(payload.password),payload.role,payload.department_id,datetime.now(timezone.utc).isoformat()))
-        except sqlite3.IntegrityError:
+        except UniqueViolation:
             raise HTTPException(409,"Username already exists.")
-    return {"created":True,"user_id":cur.lastrowid,"username":payload.username.strip(),"role":payload.role}
+    return {"created":True,"user_id":cur.fetchone()["id"],"username":payload.username.strip(),"role":payload.role}
 
 @app.patch("/api/admin/casemgmt/users/{user_id}")
 def admin_update_department_user(user_id: int, payload: DepartmentUserUpdate, _: str=Depends(admin)):
@@ -850,15 +862,15 @@ def admin_update_department_user(user_id: int, payload: DepartmentUserUpdate, _:
         current = conn.execute("SELECT id FROM department_users WHERE id=?", (user_id,)).fetchone()
         if not current:
             raise HTTPException(404, "Department user not found.")
-        dept = conn.execute("SELECT id FROM departments WHERE id=? AND active=1", (payload.department_id,)).fetchone()
+        dept = conn.execute("SELECT id FROM departments WHERE id=? AND active=TRUE", (payload.department_id,)).fetchone()
         if not dept:
             raise HTTPException(404, "Active department not found.")
         try:
             conn.execute(
                 "UPDATE department_users SET username=?,display_name=?,role=?,department_id=?,active=? WHERE id=?",
-                (username, display_name, payload.role, payload.department_id, int(payload.active), user_id)
+                (username, display_name, payload.role, payload.department_id, payload.active, user_id)
             )
-        except sqlite3.IntegrityError:
+        except UniqueViolation:
             raise HTTPException(409, "That username is already in use.")
         # Revoke existing sessions after account changes, and always when disabled.
         conn.execute("DELETE FROM casemgmt_sessions WHERE user_id=?", (user_id,))
@@ -894,9 +906,9 @@ def customer_page(showroom_slug: str):
         raise HTTPException(404)
     with db() as conn:
         exists = conn.execute(
-            "SELECT 1 FROM showrooms WHERE slug=? AND active=1 "
+            "SELECT 1 FROM showrooms WHERE slug=? AND active=TRUE "
             "UNION ALL SELECT 1 FROM showroom_aliases a JOIN showrooms s ON s.id=a.showroom_id "
-            "WHERE a.old_slug=? AND s.active=1 LIMIT 1",
+            "WHERE a.old_slug=? AND s.active=TRUE LIMIT 1",
             (showroom_slug, showroom_slug),
         ).fetchone()
     if not exists:
