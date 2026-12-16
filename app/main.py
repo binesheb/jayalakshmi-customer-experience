@@ -235,12 +235,10 @@ class AdminPreferencesUpdate(BaseModel):
 def admin(credentials: HTTPBasicCredentials = Depends(security)) -> str:
     with db() as conn:
         row = conn.execute("SELECT username,password_hash FROM admin_credentials WHERE id=1").fetchone()
-    if row:
-        valid_user = secrets.compare_digest(credentials.username.encode(), row["username"].encode())
-        valid_pass = _password_verify(credentials.password, row["password_hash"])
-    else:
-        valid_user = secrets.compare_digest(credentials.username.encode(), (ADMIN_USER or "admin").encode())
-        valid_pass = secrets.compare_digest(credentials.password.encode(), (ADMIN_PASSWORD or "admin").encode())
+    if not row:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Administrator account is not initialised.", headers={"WWW-Authenticate": "Basic"})
+    valid_user = secrets.compare_digest(credentials.username.encode(), row["username"].encode())
+    valid_pass = _password_verify(credentials.password, row["password_hash"])
     if not (valid_user and valid_pass):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid admin credentials", headers={"WWW-Authenticate": "Basic"})
     return credentials.username
