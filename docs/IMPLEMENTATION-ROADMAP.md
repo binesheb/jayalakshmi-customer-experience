@@ -1,61 +1,88 @@
-# Implementation roadmap — PostgreSQL fresh-install release
+# Implementation roadmap — PostgreSQL release
 
 Last reviewed: 16 December 2026.
 
 ## Objective
 
-Deliver the Jayalakshmi Silks Customer Experience portal as a self-hosted Docker application using PostgreSQL 17, retaining customer feedback, showroom management, analytics, notifications and department case-management capabilities.
+Maintain the Jayalakshmi Silks Customer Experience portal as a self-hosted Docker application using PostgreSQL 17, supporting customer feedback, showroom management, analytics, notifications and department case management.
 
-This release is a clean installation. No SQLite migration/import is in scope.
+This release is a clean PostgreSQL installation. No SQLite migration/import is in scope.
 
 ## Functional scope
 
 - Public showroom feedback pages and optional ratings.
-- Rating flow: 1–3 stars to WhatsApp Customer Care; 4–5 stars offer Google review.
-- Feedback records with reference number and optional name.
-- Admin dashboard, daily activity, rating timeline and showroom performance.
-- Admin notifications and branding upload.
+- Rating flow: 1–3 stars route customers to WhatsApp Customer Care; 4–5 stars offer the configured Google review destination.
+- Feedback can be submitted without selecting a rating.
+- Feedback records with reference number and optional customer contact details.
+- Administrator dashboard, daily activity, rating timeline and showroom performance.
+- Administrator notifications and branding upload.
 - Department accounts and department-scoped case portal.
 - Case status workflow: pending, assigned, in progress, resolved.
-- Six seeded showroom identities with the Palarivattom legacy URL alias.
+- Six seeded showroom identities and legacy URL aliases.
 
-## Architecture
+## Architecture baseline
 
 - FastAPI application in a non-root container user.
 - PostgreSQL 17 in a separate Compose service.
-- psycopg 3 parameterised SQL and PostgreSQL TIMESTAMPTZ columns.
-- Private Compose network between app and database; PostgreSQL host port is not published.
+- psycopg 3 parameterised SQL and PostgreSQL `TIMESTAMPTZ` columns.
+- Private Compose network between API and database; PostgreSQL host port is not published.
+- Nginx frontend is the only published application service.
 - Persistent PostgreSQL and branding volumes.
 - Existing Mailcow Nginx remains the TLS/reverse-proxy owner.
-- Interactive installer prompts for a host port, validates availability, asks for admin username and generates credentials.
-- Updater takes a pg_dump backup and only fast-forwards code.
+- Installer prompts for host port and administrator credentials, generates a database secret and writes protected `.env`.
+- Updater takes a PostgreSQL logical backup and only fast-forwards the configured branch (default `main`).
 
-## Work status
+## Current implementation inventory
 
-| Workstream | Current state | Evidence |
-|---|---|---|
-| SQLite removal from app runtime | Implemented in branch; source scan required again at final review | `app/main.py` |
-| PostgreSQL schema and indexes | Implemented | `app/main.py` |
-| PostgreSQL Docker service and private network | Implemented | `docker-compose.yml` |
-| Interactive installer and secret generation | Implemented; end-to-end install test pending | `install.sh` |
-| PostgreSQL logical backup updater | Implemented; restore drill pending | `update.sh` |
-| Legacy destructive reset | Disabled | `reset-data.sh` |
-| API integration tests | Added; final CI result pending | `.github/workflows/build.yml` |
-| Installation and recovery documentation | Rewritten for PostgreSQL | `docs/INSTALLATION.md`, `docs/TROUBLESHOOTING.md` |
+| Workstream | Source of truth | Current state | Remaining evidence / work |
+|---|---|---|---|
+| PostgreSQL application persistence | `app/main.py`, `requirements.txt` | Implemented | Continue regression coverage for all data paths |
+| PostgreSQL schema and indexes | `app/main.py:init_db()` | Implemented for current schema | Add explicit migration process for future schema changes |
+| PostgreSQL Docker service and private network | `docker-compose.yml` | Implemented | Verify host firewall and external reachability |
+| Customer feedback and optional rating | `app/main.py`, `frontend/app.js` | Implemented | Maintain browser/API regression tests |
+| Admin dashboard and analytics | `app/main.py`, `frontend/admin.html` | Implemented | Continue validating report-period boundaries and metrics |
+| Department case portal | `app/main.py`, `frontend/casemgmt.html` | Implemented | Expand role, session and CSRF security tests |
+| Interactive fresh installer | `install.sh` | Implemented | End-to-end disposable-host installation test |
+| PostgreSQL backup updater | `update.sh` | Implemented | Restore drill and failed-update rehearsal |
+| Legacy destructive reset | `reset-data.sh` | Disabled | Any future reset requires separately approved runbook |
+| PostgreSQL API integration smoke test | `.github/workflows/build.yml`, `scripts/smoke-test.sh` | Implemented in CI | Expand automated test coverage beyond smoke tests |
+| Developer and architecture documentation | `docs/` | Being standardised | Keep documents aligned with every feature change |
+
+## Prioritised future work
+
+### P0 — Release safety and maintainability
+
+1. Add a repeatable PostgreSQL schema migration mechanism before the next non-additive schema change.
+2. Add automated tests for admin credential change, department login, session expiry, CSRF, role boundaries and account disablement.
+3. Perform a clean-host installer test using an isolated Docker project.
+4. Perform a full PostgreSQL backup/restore rehearsal in an isolated environment.
+5. Resolve the initial `admin/admin` bootstrap risk before internet-facing deployments or require an explicit deployment-time secure override.
+
+### P1 — Operational maturity
+
+1. Add structured audit records for privileged changes and case assignments.
+2. Add rate limiting and abuse monitoring for public feedback and event endpoints.
+3. Add dependency and container image vulnerability scanning to CI.
+4. Define encrypted off-host backup destination, retention, alerting and documented RPO/RTO.
+5. Test reverse-proxy, firewall and HTTPS-only exposure.
+
+### P2 — Product and scale improvements
+
+Prioritise based on approved business requirements. Potential areas include richer reporting exports, configurable SLA rules, expanded department workflows and multi-showroom operational dashboards. Do not treat these as committed features until acceptance criteria are approved.
 
 ## Release acceptance criteria
 
-1. PostgreSQL CI passes on the final branch commit.
-2. Application tests cover health, admin authentication, six showroom seeds, event ingestion, unrated feedback, case creation, assignment and resolution.
+1. PostgreSQL-backed CI passes on the candidate commit.
+2. API tests cover health, authentication, showroom seed data, event ingestion, unrated feedback, case creation, assignment and resolution.
 3. Docker image builds successfully.
-4. Compose config validates with example environment.
-5. Installer succeeds on a clean host and retries when the selected port is occupied.
-6. Installer generates unique credentials and stores them in a mode-0600 .env.
+4. Compose configuration validates with example environment.
+5. Installer succeeds on a clean disposable host and rejects an occupied port until another is selected.
+6. Installer creates a mode-0600 `.env` and generates a unique PostgreSQL secret.
 7. PostgreSQL has no host port mapping.
-8. A pg_dump restore test passes in an isolated database.
-9. Mailcow reverse proxy is verified without modifying its existing TLS ownership.
-10. README, installation, production and troubleshooting documentation agree.
+8. A PostgreSQL backup restore test passes in an isolated database.
+9. Mailcow reverse proxy is verified without changing its TLS ownership.
+10. README, installation, production, database and troubleshooting documentation agree.
 
 ## Deployment boundary
 
-The new application directory may be created from this branch. The installer must not remove or modify unrelated JSPL services, Mailcow, Nextcloud, Paperless, OpenWebUI or other Docker projects. Do not run the installer until release acceptance criteria have been met.
+The installer and updater must not remove or modify unrelated JSPL services, Mailcow, Nextcloud, Paperless, OpenWebUI or other Docker projects. Never use global Docker cleanup on the shared host. A fresh installation starts a new database; existing production data must be preserved unless a separately approved data-reset plan exists.

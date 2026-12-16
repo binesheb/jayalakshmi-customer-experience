@@ -2,31 +2,54 @@
 
 Self-hosted customer feedback, showroom analytics, administrator dashboard and department case-management portal for Jayalakshmi Silks.
 
-## Deployment target
+**Canonical branch:** `main`  
+**Production host:** `jsplserver` (Ubuntu)  
+**Public URL:** [https://feedback.jayalakshmi.in](https://feedback.jayalakshmi.in)
 
-- Public URL: https://feedback.jayalakshmi.in
-- Host: jsplserver (Ubuntu)
-- Runtime: Docker Compose
-- Database: PostgreSQL 17
-- App container: `jayalakshmi-customer-experience`
-- PostgreSQL container: `jayalakshmi-customer-experience-db`
-- Default install directory: `/mnt/storage/appdata/jayalakshmi-customer-experience`
-- Health endpoint: `/api/health`
+## Start here
 
-This branch is a fresh-install PostgreSQL implementation. It does not import SQLite data. The installer creates a new PostgreSQL database and seeds the six showroom identities.
+| Need | Read |
+|---|---|
+| Understand the system | [Architecture](docs/ARCHITECTURE.md) |
+| Install a new PostgreSQL instance | [Installation guide](docs/INSTALLATION.md) |
+| Update the existing production instance | [Production deployment](docs/production-deployment.md) |
+| Develop a feature or fix | [Developer guide](docs/DEVELOPMENT.md) |
+| Understand the database | [Database reference](docs/DATABASE.md) |
+| Diagnose a production issue | [Troubleshooting](docs/TROUBLESHOOTING.md) |
+| Review security risks | [Security remediation roadmap](SECURITY-REMEDIATION-ROADMAP.md) |
+| Review delivery scope | [Implementation roadmap](docs/IMPLEMENTATION-ROADMAP.md) |
+| Contribute changes | [Contributing](CONTRIBUTING.md) |
+| Review change history | [Changelog](CHANGELOG.md) |
+
+## Deployment baseline
+
+- Runtime: Docker Compose v2.
+- API: FastAPI on Python 3.12.
+- Database: PostgreSQL 17.
+- Database driver: psycopg 3.
+- Frontend proxy: Nginx container.
+- TLS/reverse proxy: existing Mailcow Nginx on the JSPL host.
+- Default install directory: `/mnt/storage/appdata/jayalakshmi-customer-experience`.
+- Application health endpoint: `/api/health`.
+- Canonical install/update branch: `main`.
+
+This release is PostgreSQL-only. It is a fresh database installation and does not migrate or import the former SQLite data. The installer seeds the six showroom identities. See the installation guide before creating a new instance.
 
 ## Features
 
-- Customer feedback pages with optional 1–5 star rating.
-- 1–3 star ratings route customers to WhatsApp Customer Care; 4–5 star ratings offer the Google review route.
-- Customer feedback records with reference number, optional customer name, phone and message.
-- System administrator dashboard with event, rating, showroom and case analytics.
-- Rating timeline and daily activity.
-- Department case portal at `/userlogin`, with individual accounts and role-scoped case access.
+- Public customer feedback pages for six showrooms.
+- Optional 1–5 star rating; feedback can be submitted without a rating.
+- 1–3 star selections route customers to WhatsApp Customer Care.
+- 4–5 star selections offer the configured Google review destination.
+- Feedback records with reference number, optional customer name, phone and message.
+- Administrator dashboard with event, rating, showroom and case analytics.
+- Daily activity, rating timeline and showroom performance reporting.
+- Administrator notifications and branding uploads.
+- Department accounts and role-scoped case-management portal.
 - Case workflow: pending → assigned → in progress → resolved.
-- Showroom management, branding uploads, notifications and health endpoint.
+- Health endpoint and Docker health checks.
 
-## Showroom URLs
+## Showrooms and canonical URLs
 
 | Code | Showroom | URL |
 |---|---|---|
@@ -37,80 +60,83 @@ This branch is a fresh-install PostgreSQL implementation. It does not import SQL
 | TCR | Thrissur | `/tcr` |
 | TVM | Trivandrum | `/tvm` |
 
-Canonical showroom codes are `CLT`, `MLR`, `COK`, `PVM`, `TCR` and `TVM`. The previous long-form URLs (`/calicut`, `/mangalore`, `/thrissur`, `/trivandrum`) and legacy `/palarivattom` URL remain available as aliases; new QR codes and links use the canonical short-code URLs.
+Legacy long-form URLs remain available as aliases. New QR codes and links should use canonical short-code paths.
 
 ## Fresh installation
 
-Run on the production host after confirming the selected host port is available:
+Only use this procedure for a genuinely new installation. It is not an upgrade command.
 
 ```bash
 sudo mkdir -p /mnt/storage/appdata
 cd /mnt/storage/appdata
-sudo git clone --branch postgresql-fresh-install --single-branch https://github.com/binesheb/jayalakshmi-customer-experience.git
+sudo git clone --branch main --single-branch \
+  https://github.com/binesheb/jayalakshmi-customer-experience.git
 cd jayalakshmi-customer-experience
 sudo bash install.sh
 ```
 
-The installer:
-1. Checks Docker, Compose, Git, curl and OpenSSL.
-2. Prompts for a host port and checks whether it can be bound. If unavailable, it asks again.
-3. Prompts for the administrator username (blank uses `admin`).
-4. Prompts for the administrator password (blank uses `admin`; a custom password must be at least 12 characters).
-5. Generates a strong PostgreSQL password and writes a mode-0600 `.env`.
-6. Builds the application, starts PostgreSQL, the API and the Nginx frontend, and waits for the published health endpoint.
-7. Displays the administrator username and password after health succeeds.
+The installer checks dependencies, fetches the `main` branch, validates an available host port, asks for administrator credentials, generates a PostgreSQL password, writes a protected `.env`, starts the services and waits for the health endpoint.
 
-**Initial default login when both prompts are left blank: `admin` / `admin`.** This is intentionally a bootstrap credential and is unsafe to leave enabled on a public service. Sign in immediately after installation and change the administrator password using the dashboard's administrator credential settings. If you enter a custom password during installation, use that instead.
+**Initial administrator default:** if the password prompt is left blank, the current installer uses `admin`. This is an intentionally retained bootstrap behaviour. It is unsafe on a public service: change it immediately after first login. A custom password must be at least 12 characters. The administrator credential stored in PostgreSQL becomes authoritative after first initialisation; editing `.env` does not reset it.
 
-## PostgreSQL and network design
+The installer refuses to overwrite an existing `.env`. Do not remove the application's Docker volumes to work around this guard. Follow [INSTALLATION.md](docs/INSTALLATION.md) and the data-loss warning before any clean reinstall.
+
+## Architecture and network boundaries
 
 - PostgreSQL 17 runs as a separate Compose service with no published host port.
-- PostgreSQL and the API communicate over a dedicated Docker network marked `internal: true`.
-- The API is not directly published to the host and has no attachment to the external frontend network.
-- A dedicated Nginx frontend container is attached to both the internal API network and a separate standard bridge network; only Nginx publishes the selected host port.
-- This frontend network arrangement avoids Docker port-publishing failures for containers attached only to an internal network while keeping the database and API isolated.
+- PostgreSQL and the API communicate over a dedicated internal Docker network.
+- The API is not directly published to the host.
+- A dedicated Nginx frontend is attached to the internal API network and a separate edge bridge network; only Nginx publishes the selected host port.
 - PostgreSQL data and uploaded branding use separate persistent Docker volumes.
-- Database timestamps are stored as `TIMESTAMPTZ`; reporting-day grouping uses `Asia/Kolkata`.
-- The application uses parameterised psycopg queries and a least-privilege PostgreSQL application account.
+- Database timestamps use `TIMESTAMPTZ`; reporting-day grouping uses `Asia/Kolkata`.
+- The application uses parameterised psycopg queries.
+- Mailcow remains the TLS/reverse-proxy owner on host ports 80/443.
 
-Do not expose port 5432 or attach PostgreSQL to unrelated Docker networks.
+Do not expose port 5432 or attach PostgreSQL to unrelated Docker networks. See [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Reverse proxy
+## Production reverse proxy
 
-Mailcow Nginx already owns host ports 80/443. Keep its existing TLS certificate and reverse-proxy configuration. The currently configured upstream is `http://172.22.1.1:3004`. If you select a different host port during installation, update the existing Mailcow feedback vhost upstream to `http://172.22.1.1:<APP_PORT>` before public cutover; the installer prints this warning. Do not install another reverse proxy or alter Mailcow's 80/443 bindings.
+The documented Mailcow upstream is `http://172.22.1.1:3004`. If the selected `APP_PORT` differs, update the existing Mailcow feedback vhost upstream to `http://172.22.1.1:<APP_PORT>` before public cutover. Do not install another reverse proxy or change Mailcow's 80/443 bindings.
 
 ## Routine operations
 
 ```bash
 cd /mnt/storage/appdata/jayalakshmi-customer-experience
+
+# Service status and logs
 sudo docker compose ps
 sudo docker compose logs --tail=120 customer-experience
 sudo docker compose logs --tail=120 db
-curl -fsS http://127.0.0.1:<APP_PORT>/api/health
-```
+sudo docker compose logs --tail=120 frontend
 
-Use the port selected during installation in place of `<APP_PORT>`.
+# Local health check; replace 3004 with APP_PORT from .env
+curl -fsS http://127.0.0.1:3004/api/health
 
-## Backups
-
-Before an application update, `update.sh` creates a protected PostgreSQL logical backup using `pg_dump` in the repository's `backups/` directory. Keep independent encrypted off-host backups and test restores periodically. Backups contain customer personal data.
-
-Do not use `docker compose down -v`, `docker volume prune`, or global Docker cleanup commands. These can destroy persistent application data or unrelated services.
-
-## Update
-
-```bash
-cd /mnt/storage/appdata/jayalakshmi-customer-experience
+# Safe application update
 sudo bash update.sh
 ```
 
-The updater requires a clean Git worktree, verifies a fast-forward update, creates a PostgreSQL backup, builds the application, updates only the application service and checks health.
+The updater requires a clean Git worktree on `main`, verifies a fast-forward, creates a protected PostgreSQL logical backup, rebuilds the application and checks health. It preserves PostgreSQL and branding volumes.
 
-## Security
+## Backups and data safety
+
+- `update.sh` creates a pre-update PostgreSQL `pg_dump` in the ignored `backups/` directory.
+- Keep independent encrypted off-host backups and perform restore drills.
+- Backups contain customer personal information and internal case notes.
+- `reset-data.sh` is deliberately disabled.
+- Never run `docker compose down -v`, `docker volume prune`, `docker system prune --volumes`, or global Docker cleanup on the shared JSPL host.
+- Never remove application volumes during routine updates or troubleshooting.
+
+## Development
+
+Use a feature branch from `main`. Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before changing code. The smoke test writes records and uploads a test logo; run it only against a disposable environment.
+
+## Security and operational caveats
 
 - Never commit `.env`, passwords, customer data, database dumps, certificates or private keys.
 - Keep `.env` permissions at 0600.
-- PostgreSQL must remain private and unpublished.
+- Keep PostgreSQL private and unpublished.
 - Use strong unique department-user passwords.
-- Store backups securely and apply company data-retention rules.
+- Change the initial admin password immediately after installation.
 - Review [SECURITY-REMEDIATION-ROADMAP.md](SECURITY-REMEDIATION-ROADMAP.md) before production exposure.
+- A successful CI run does not certify the production host, reverse proxy, backup recovery or every security control.

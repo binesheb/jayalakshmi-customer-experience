@@ -1,3 +1,5 @@
+# Runtime services. Only the Nginx frontend publishes a host port.
+# Keep PostgreSQL and FastAPI private on the internal network.
 services:
   db:
     image: postgres:17-alpine
@@ -73,12 +75,15 @@ services:
     security_opt:
       - no-new-privileges:true
 
+# The internal network isolates database/API traffic; only frontend joins the edge bridge.
 networks:
   customer-experience-internal:
     internal: true
   customer-experience-edge:
     driver: bridge
 
+# Persistent data must survive normal image rebuilds and application updates.
+# Never use `docker compose down -v` during routine operations.
 volumes:
   customer_experience_postgres:
   customer_experience_branding:

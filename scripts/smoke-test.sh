@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+
+# WARNING: this is a mutating integration test. It uploads branding and creates
+# notifications, events, feedback and case updates. Run only on disposable/test data.
 BASE_URL="${BASE_URL:-http://127.0.0.1:3004}"
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
@@ -7,6 +10,7 @@ ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
 [[ -n "$ADMIN_PASSWORD" ]] || { echo "ADMIN_PASSWORD must be supplied by the test environment." >&2; exit 2; }
 AUTH="$ADMIN_USERNAME:$ADMIN_PASSWORD"
 echo "Checking $BASE_URL"
+# Keep test credentials in environment variables; never hard-code production secrets.
 curl --silent --show-error --fail "$BASE_URL/api/health" | grep -q '"status":"ok'
 echo "PASS database-backed health endpoint"
 

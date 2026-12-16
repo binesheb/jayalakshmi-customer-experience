@@ -1,6 +1,6 @@
 # Analytics event contract
 
-Production browser events are stored in the SQLite `events` table through `POST /api/events`. This is server-side event counting, not unique visitor analytics.
+Production browser events are stored in the PostgreSQL `events` table through `POST /api/events`. This is server-side event counting, not unique visitor analytics.
 
 ## Recorded events
 
@@ -12,7 +12,7 @@ Production browser events are stored in the SQLite `events` table through `POST 
 | `whatsapp_support_click` | WhatsApp support link clicked | Message sent or complaint submitted |
 | `feedback_submitted` | Feedback form submitted and stored | Case resolved |
 
-Feedback submission also creates a corresponding `feedback` record with a reference number. The admin dashboard reports stored cases separately from outbound link clicks.
+Feedback submission also creates a corresponding record in the PostgreSQL `feedback` table with a reference number. The admin dashboard reports stored cases separately from outbound link clicks.
 
 ## Attribution
 
@@ -20,7 +20,7 @@ Capture `showroom`, `source`, `campaign`, and `qr` from URL parameters. Use a di
 
 ## Dashboard reporting
 
-The admin dashboard supports 7-, 30-, 90- and 365-day reporting periods and a showroom filter.
+The admin dashboard supports reporting periods and a showroom filter. The current dashboard defaults to Today; the API summary accepts `days=0` for the current day and positive day ranges up to 365.
 
 - Portal visits: count of `page_view` events; not unique visitors.
 - Ratings selected: count of `rating_selected` events.
@@ -46,3 +46,4 @@ Feedback cases use `pending`, `assigned`, `in_progress` and `resolved`. The dash
 - A WhatsApp click is not evidence that a message was sent or received.
 - Case ageing is based on case creation time and excludes resolved cases.
 - SLA averages are based only on cases with the corresponding timestamp; missing timestamps are not treated as zero.
+- Event and feedback data contain customer/business information; do not use production records in test environments.

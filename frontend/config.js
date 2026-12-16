@@ -1,3 +1,5 @@
+// Public browser configuration only. Never place credentials or private tokens here.
+// Verify WhatsApp and Google Business Profile destinations before changing production values.
 window.PORTAL_CONFIG = {
   brandName: "Jayalakshmi Silks",
   whatsappNumber: "919745064646",

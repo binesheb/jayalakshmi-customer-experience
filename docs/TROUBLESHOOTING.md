@@ -23,7 +23,7 @@ git status --short
 docker compose ps
 ```
 
-The release branch is `postgresql-fresh-install`. The checkout should be clean before running `update.sh`.
+The canonical release branch is `main`. The checkout should be clean before running `update.sh`.
 
 ## 2. Health and logs
 
