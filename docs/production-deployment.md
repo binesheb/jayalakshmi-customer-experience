@@ -1,68 +1,47 @@
 # Production deployment — jsplserver
 
-Last updated: 14 December 2026.
-
-## Public access
-
-The production portal is available at:
-
-- `https://feedback.jayalakshmi.in`
-
-Users do not need to enter port 3004. The browser connects to HTTPS on port 443; Mailcow Nginx forwards traffic to the application.
-
-## Server deployment
-
-- Host: `jsplserver`
-- Repository checkout: `/mnt/storage/appdata/jayalakshmi-customer-experience`
-- Compose service: `customer-experience`
-- Container: `jayalakshmi-customer-experience`
-- Host port: `3004`
-- Container port: `8000`
-- Database: named Docker volume `customer_experience_data`
-- Health: `/api/health`
-- Public base URL: `https://feedback.jayalakshmi.in`
-
-## Reverse-proxy path
+## Architecture
 
 ```text
 Customer browser
   -> HTTPS feedback.jayalakshmi.in:443
-  -> Mailcow Nginx
-  -> http://172.22.1.1:3004
-  -> Docker published port 3004:8000
-  -> customer-experience container
+  -> Existing Mailcow Nginx reverse proxy
+  -> http://172.22.1.1:<APP_PORT>
+  -> Docker-published application port
+  -> FastAPI customer-experience container
+  -> Internal Docker network
+  -> PostgreSQL 17 container (no published port)
 ```
 
-The proxy is configured in the server's Mailcow checkout at:
+Mailcow remains the TLS and public reverse-proxy owner. Do not alter its host ports 80/443 or certificate configuration as part of this application deployment.
 
-`/opt/mailcow-dockerized/data/conf/nginx/feedback.conf`
+## Services
 
-The upstream uses the Docker host gateway address rather than a container IP, avoiding dependence on a container's dynamically assigned address.
+- Compose service `customer-experience`; container `jayalakshmi-customer-experience`.
+- Compose service `db`; container `jayalakshmi-customer-experience-db`.
+- PostgreSQL 17; no host port mapping.
+- Application port selected interactively by `install.sh`.
+- Persistent volumes: PostgreSQL data and branding assets, separately.
+- Database timestamps: `TIMESTAMPTZ`; reporting timezone: `Asia/Kolkata`.
 
-## Certificate
+## Deployment
 
-Mailcow manages the TLS certificate used by Nginx. The hostname `feedback.jayalakshmi.in` is included in `ADDITIONAL_SAN` in Mailcow's `mailcow.conf`. ACME DNS challenge is disabled and HTTP-01 validation is used. This provides a trusted certificate for the named hostname; it is not a wildcard certificate.
+Follow [INSTALLATION.md](INSTALLATION.md). The installer generates secrets, validates the selected port, writes a protected `.env`, builds the app, starts both services and checks `/api/health`.
 
-When changing Mailcow Compose configuration, a plain restart may not apply changed environment/configuration values. The ACME service was recreated to apply the updated hostname list. Review ACME logs and verify the certificate SANs after any future hostname change.
-
-## Verification
+## Operations
 
 ```bash
-# Public application health over HTTPS
+docker compose ps
+docker compose logs --tail=100 db
+docker compose logs --tail=100 customer-experience
+curl -fsS http://127.0.0.1:<APP_PORT>/api/health
 curl -fsS https://feedback.jayalakshmi.in/api/health
-
-# Direct application health on the server
-curl -fsS http://127.0.0.1:3004/api/health
-
-# Compose state
-sudo docker compose ps
-
-# Application logs
-sudo docker compose logs --tail=100 customer-experience
 ```
 
-## Data preservation
+## Data protection
 
-The SQLite database is stored in Docker named volume `customer_experience_data`. Routine updates must preserve this volume. Never use `docker compose down -v`, `docker volume prune`, or a reset script as part of an ordinary deployment update. Follow the README's safe update and explicit destructive-reset procedures.
+The updater takes a PostgreSQL `pg_dump` backup before changing the application image. Store encrypted off-host backups and test restores. Do not run `docker compose down -v`, `docker volume prune`, or global Docker cleanup. Do not commit `.env`, customer data, database dumps, TLS keys or credentials.
 
-Do not commit production `.env`, admin credentials, customer feedback records, database files, TLS private keys or Mailcow secrets.
+## Fresh-install boundary
+
+This release creates a new PostgreSQL database. It does not import the former SQLite database. Confirm the fresh-install data boundary with the business owner before deployment.
