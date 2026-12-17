@@ -101,3 +101,10 @@ A successful CI run does not certify the production host, reverse proxy, backup 
 ## Fresh connected-account recheck — 2026-12-17 10:24 IST
 
 Re-fetched default-branch `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`. The frontend service still publishes `${APP_PORT}:80` without explicit host-IP binding; the database and API remain on the internal Compose network, and frontend also joins the edge bridge. This confirms configuration semantics only. Actual host listener, firewall, Docker daemon, reverse-proxy routing and external reachability were not inspected. CX-SEC-010 remains OPEN; no infrastructure change or reachability test was performed.
+
+
+## Fresh default-branch recheck — 2026-12-17 12:24 IST
+
+- CX-SEC-010 remains HIGH / OPEN (conditional on host firewall and topology), high confidence for Compose configuration semantics. Re-fetched `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`; frontend still publishes `${APP_PORT}:80` without explicit host-interface binding. PostgreSQL and API are not published in this Compose file and remain on the internal network; frontend joins internal and edge networks.
+- Actual host listener, APP_PORT value, firewall, Docker daemon, Mailcow reverse-proxy routing and external reachability remain NOT ASSESSED. Do not alter production binding until intended proxy architecture and rollback are tested. Acceptance: approved proxy route works, disallowed direct LAN/WAN paths fail, PostgreSQL remains externally unreachable, and host socket/firewall evidence is recorded.
+- No infrastructure configuration, application code or data was changed. No network test or production inspection was performed. Finding remains OPEN, not VERIFIED.
