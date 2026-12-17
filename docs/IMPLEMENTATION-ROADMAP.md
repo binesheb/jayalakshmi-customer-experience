@@ -127,3 +127,27 @@ Document application health, database health, structured logs, privacy-safe metr
 
 ### Measurable release gates
 Release requires passing automated tests, static analysis, dependency and secret scans, license review, applicable container scan, SBOM, least-privilege CI review, ingress validation, documented rollback and a successful PostgreSQL restore test. Record exceptions with approver, expiry and residual risk; do not claim certification.
+
+## Explicit release milestones and observability — 2026-12-18
+
+This section supplements the existing PRD, architecture and security remediation register. It does not imply production host inspection or change finding statuses. Owners remain TBD unless assigned elsewhere.
+
+| Milestone | Dependencies | Owner | Status | Acceptance evidence |
+|---|---|---|---|---|
+| CX0 — Data and requirements baseline | PRD, feedback/case flows, data inventory | TBD | NOT ASSESSED | Requirement-to-route/test map; customer data classification and retention approval |
+| CX1 — Administrator bootstrap | CX-SEC-001; install/upgrade/reset paths | TBD | OPEN | Production mode cannot use shared admin/admin; one-time bootstrap and rotation tests pass; legacy mode explicitly gated |
+| CX2 — Session and department access | Existing auth/session design | TBD | NOT ASSESSED | Session expiry/revocation, CSRF, cookie flags, department/showroom boundary and negative API tests |
+| CX3 — Ingress and network boundary | CX-SEC-010; Mailcow topology and host firewall | TBD | OPEN | Approved proxy route works; direct disallowed LAN/WAN ingress fails; database/API remain unreachable externally |
+| CX4 — Data lifecycle and recovery | PostgreSQL schema, backup policy | TBD | OPEN | Retention/deletion approval; isolated restore with record-count/application checks; rollback rehearsal |
+| CX5 — Supply chain and release | CI, image and dependency inventory | TBD | NOT ASSESSED | SCA, secret/license/container scans, SBOM, provenance feasibility and reviewed release artifacts |
+| CX6 — Production operations | CX1–CX5; approved host change plan | TBD | NOT ASSESSED | Monitored service, alerts, encrypted off-host backup, restore drill, incident and rollback runbooks |
+
+### Operations and observability
+
+- Monitor frontend/API request rate, latency, 4xx/5xx, feedback submission failures, rate-limit events, admin/department authentication failures, authorization denials, PostgreSQL health/connections/storage, backup age and restore results.
+- Use structured logs with UTC timestamp, request/correlation ID, route class and outcome. Redact passwords, session tokens, phone numbers, feedback text, case notes and other customer PII.
+- Audit administrator login, department account changes, permissions, showroom configuration, case-note access/changes, retention/deletion and backup/restore actions.
+- Alert on repeated login failures, unusual submission spikes, sustained 5xx, database/storage pressure, failed backup, restore failure and TLS certificate expiry. Thresholds and alert recipients require approval.
+- Keep health endpoints minimal and non-sensitive. Document log access, redaction, retention, time synchronization, incident escalation, backup encryption/key custody and recovery ownership.
+
+Public release remains blocked until CX1 and the approved ingress/recovery gates have testable evidence. No live host, firewall, Mailcow proxy or deployed environment file inspection is claimed.
