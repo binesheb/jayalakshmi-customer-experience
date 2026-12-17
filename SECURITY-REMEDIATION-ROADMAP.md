@@ -139,3 +139,10 @@ Reviewer: automated source recheck; human reviewer NOT RECORDED. No infrastructu
 - **Residual risk:** Host/firewall/reverse-proxy and external reachability remain NOT ASSESSED.
 
 **Run boundary:** Direct source retrieval only. No installer, application, network, credential or data change; no tests or production inspection. No finding is VERIFIED. Human reviewer NOT RECORDED; automated source review date 2026-12-17.
+
+
+## Fresh connected-account source revalidation — 2026-12-18 00:24 IST
+
+- **CX-SEC-001 — Critical / OPEN:** Re-fetched `install.sh`, blob `1bef1cbf2864f0f68b90d366309f92d27879db31`. Blank administrator username/password inputs still default to `admin`/`admin`; the installer writes them to mode-0600 `.env` and prints both credentials to terminal output. The application compatibility path is intentionally retained. Deployed credential state NOT ASSESSED. Require secure production bootstrap (unique generated secret or mandatory custom secret), explicit opt-in only for legacy compatibility, credential rotation before public cutover, and fresh-install/upgrade tests.
+- **CX-SEC-010 — High / OPEN:** Re-fetched `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`. Frontend still publishes `${APP_PORT}:80` without explicit host-interface binding. PostgreSQL and API are not published in this file and remain on the internal network. Host listener, firewall, Docker daemon, Mailcow proxy and external reachability NOT ASSESSED.
+- **Run boundary:** Source retrieval only. No live .env inspection, password rotation, firewall/proxy change, test, build or external probe. No finding is VERIFIED; human reviewer NOT RECORDED. Mapping: CWE-521/CWE-798/CWE-668; NIST SSDF v1.1 PW.4/PW.5/PW.7; OWASP ASVS 5.0.0 Level 2 target where applicable.
