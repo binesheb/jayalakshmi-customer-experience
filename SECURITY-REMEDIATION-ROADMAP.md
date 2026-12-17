@@ -108,3 +108,12 @@ Re-fetched default-branch `docker-compose.yml`, blob `bbff2228b81144b59656d3e057
 - CX-SEC-010 remains HIGH / OPEN (conditional on host firewall and topology), high confidence for Compose configuration semantics. Re-fetched `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`; frontend still publishes `${APP_PORT}:80` without explicit host-interface binding. PostgreSQL and API are not published in this Compose file and remain on the internal network; frontend joins internal and edge networks.
 - Actual host listener, APP_PORT value, firewall, Docker daemon, Mailcow reverse-proxy routing and external reachability remain NOT ASSESSED. Do not alter production binding until intended proxy architecture and rollback are tested. Acceptance: approved proxy route works, disallowed direct LAN/WAN paths fail, PostgreSQL remains externally unreachable, and host socket/firewall evidence is recorded.
 - No infrastructure configuration, application code or data was changed. No network test or production inspection was performed. Finding remains OPEN, not VERIFIED.
+
+## Scheduled audit evidence — 2026-12-17
+
+A fresh default-branch retrieval reconfirmed the Compose publication configuration. This is source-level revalidation only; host, firewall, reverse-proxy and internet reachability tests were not performed.
+
+- **CX-SEC-010 — High — OPEN:** `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`, 90 lines. The Nginx frontend publishes `${APP_PORT}:80` without an explicit host-interface binding and also joins an edge network. PostgreSQL and the API have no published host ports in this file and share the dedicated internal network. Actual exposure depends on host firewall, proxy and network configuration and remains **NOT ASSESSED**.
+- Closure evidence: inspect effective Compose configuration, host listeners, firewall rules and reverse-proxy routes; verify intended access paths from an external test point; apply an approved least-exposure binding only after mapping the proxy topology; then repeat positive and negative reachability tests.
+
+Reviewer: automated source recheck; human reviewer NOT RECORDED. No infrastructure configuration was changed. Residual risk remains OPEN pending runtime exposure verification.
