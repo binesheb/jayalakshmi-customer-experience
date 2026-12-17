@@ -97,3 +97,7 @@ A successful CI run does not certify the production host, reverse proxy, backup 
 ## Evidence recheck — 2026-12-17 05:24 IST
 
 `CX-SEC-010` remains **OPEN / High**. Default-branch `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`, publishes frontend as `${APP_PORT}:80` without an explicit host-interface binding. The database and API are on an internal network; frontend also joins an edge bridge. Actual host listener exposure, firewall behavior, reverse-proxy path and external reachability are **NOT ASSESSED**. Verify intended ingress architecture before changing the binding; preserve Mailcow/reverse-proxy routing. Acceptance: only approved ingress can reach the frontend port, with external probes and host socket/firewall evidence attached.
+
+## Fresh connected-account recheck — 2026-12-17 10:24 IST
+
+Re-fetched default-branch `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`. The frontend service still publishes `${APP_PORT}:80` without explicit host-IP binding; the database and API remain on the internal Compose network, and frontend also joins the edge bridge. This confirms configuration semantics only. Actual host listener, firewall, Docker daemon, reverse-proxy routing and external reachability were not inspected. CX-SEC-010 remains OPEN; no infrastructure change or reachability test was performed.
