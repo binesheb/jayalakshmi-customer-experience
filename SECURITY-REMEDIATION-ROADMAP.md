@@ -117,3 +117,25 @@ A fresh default-branch retrieval reconfirmed the Compose publication configurati
 - Closure evidence: inspect effective Compose configuration, host listeners, firewall rules and reverse-proxy routes; verify intended access paths from an external test point; apply an approved least-exposure binding only after mapping the proxy topology; then repeat positive and negative reachability tests.
 
 Reviewer: automated source recheck; human reviewer NOT RECORDED. No infrastructure configuration was changed. Residual risk remains OPEN pending runtime exposure verification.
+
+
+
+
+## Fresh connected-account source revalidation — 2026-12-17 23:24 IST
+
+### CX-SEC-001 — Critical — OPEN — initial admin/admin fallback reconfirmed
+- **Confidence:** High for installer behavior; whether any deployed instance still uses the default is NOT ASSESSED.
+- **Evidence:** Re-fetched `install.sh`, blob `1bef1cbf2864f0f68b90d366309f92d27879db31`. The installer defaults a blank administrator username to `admin`, defaults a blank password to `admin`, writes both into `.env`, then prints the administrator password to the terminal. Re-fetched `app/main.py`, blob `739d5bd045d802b368f121f8556668aa6f4bc4d7`; startup explicitly permits the password value `admin` as a compatibility exception to the 12-character custom-password minimum.
+- **Impact/assets:** A fresh installation using defaults has a predictable administrator credential. Anyone able to reach the admin login and know the default can attempt access; actual reachability and current deployed credentials are NOT ASSESSED.
+- **Remediation:** Retain this as an explicit legacy compatibility requirement only where operationally unavoidable; introduce a production-safe installer mode that requires a unique custom password or generates a high-entropy one-time credential, requires rotation before public cutover, and never prints secrets to shared logs/terminal capture. Do not silently remove the user's requested legacy behavior without a migration/compatibility plan.
+- **Verification:** Fresh-install tests prove secure mode rejects blank/default password; compatibility mode is explicitly gated and warns; generated/entered secrets are not echoed or logged; first-login rotation is enforced before public exposure; existing installation/update/reset paths are regression-tested.
+- **Mapping:** CWE-798, CWE-521; NIST SSDF PW.4/PW.5; OWASP ASVS 5.0 authentication/password requirements.
+- **Residual risk:** No deployed .env was read, no login test was run, and no credential was changed.
+
+### CX-SEC-010 — High — OPEN — frontend host publication rechecked
+- **Confidence:** High for Compose configuration; runtime exposure NOT ASSESSED.
+- **Evidence:** Re-fetched `docker-compose.yml`, blob `bbff2228b81144b59656d3e057c07c62643ae671`; frontend publishes `"${APP_PORT}:80"` without an explicit host IP. PostgreSQL and API are not published in this Compose file and remain on the internal network.
+- **Remediation/verification:** Inspect effective Compose config, host listener, Docker daemon, firewall and Mailcow reverse-proxy route; ensure only approved ingress can reach the frontend; prove disallowed LAN/WAN paths fail. Do not change production binding without a tested topology/rollback plan.
+- **Residual risk:** Host/firewall/reverse-proxy and external reachability remain NOT ASSESSED.
+
+**Run boundary:** Direct source retrieval only. No installer, application, network, credential or data change; no tests or production inspection. No finding is VERIFIED. Human reviewer NOT RECORDED; automated source review date 2026-12-17.
