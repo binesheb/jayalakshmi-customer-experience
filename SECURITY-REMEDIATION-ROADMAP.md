@@ -180,3 +180,10 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - **Required remediation:** generate a unique high-entropy initial password or require a custom one; make legacy fallback explicit and disabled by default; avoid printing secrets; force rotation before public exposure; add fresh-install, upgrade and reset regression tests.
 - **Verification:** production install rejects default credentials; generated credentials are unique; logs contain no password; legacy compatibility cannot be selected accidentally; upgrade/reset tests pass.
 - No install, credential rotation, production access or tests were performed. No finding is VERIFIED.
+
+## Audit evidence refresh — 2026-12-19
+
+- Fresh default-branch retrieval of `install.sh` returned blob `1bef1cbf2864f0f68b90d366309f92d27879db31`.
+- Static inspection confirms the installer retains the `admin/admin` fallback, writes the supplied/default administrator credentials to `.env`, and prints the administrator password in terminal output.
+- The production `.env`, actual deployed administrator credential, exposure and access logs were not inspected. Keep the finding OPEN; do not infer deployed credential state from the installer alone.
+- Required release criteria remain: no predictable production default, explicit legacy compatibility gate, no credential disclosure in logs, and fresh-install/upgrade/reset regression tests.
