@@ -167,3 +167,9 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - **Remediation:** For production mode require a unique custom password or generate a one-time high-entropy credential; explicitly gate legacy compatibility; force rotation before network exposure; avoid printing secrets and restrict environment-file access.
 - **Verification:** Fresh production install refuses the default; generated credentials are unique; logs contain no password; upgrade/reset tests preserve secure behavior; legacy mode is visibly explicit and cannot be selected accidentally.
 - **Residual risk:** Existing installations may already have deployed the default; deployed credentials must be checked by the operator.
+
+## Fresh installer revalidation — 2026-12-18
+
+- **CX-SEC-001 remains OPEN — Critical.** Direct default-branch retrieval of `install.sh` (blob `1bef1cbf2864f0f68b90d366309f92d27879db31`) reconfirmed the documented `admin/admin` fallback, writing the selected/default password into `.env`, and printing the administrator password in terminal output. The deployed `.env` and deployed credentials were not inspected; this finding concerns the installer path, not proof that a running instance uses the default.
+- **Required remediation:** generate a unique high-entropy initial password or require a custom one; make any legacy fallback an explicit, disabled-by-default compatibility mode; avoid printing secrets; require rotation before public exposure; add fresh-install, upgrade and reset regression tests.
+- **Verification boundary:** source retrieval only; no installation was run and no production configuration was accessed or changed. No fix is claimed.
