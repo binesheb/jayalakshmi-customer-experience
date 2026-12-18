@@ -152,3 +152,18 @@ Reviewer: automated source recheck; human reviewer NOT RECORDED. No infrastructu
 - **CX-SEC-001 remains OPEN / Critical.** Re-fetched `install.sh`, blob `1bef1cbf2864f0f68b90d366309f92d27879db31`. Blank administrator inputs still fall back to username/password `admin/admin`; the password is written to `.env` and printed to terminal output. This is a source-level bootstrap finding, not evidence that a deployed instance uses the default. Deployed `.env` and actual credential state remain NOT ASSESSED.
 - **CX-SEC-010 remains OPEN / High.** Existing Compose evidence still requires host-interface binding and deployment-boundary verification. The live host listener, firewall, Docker daemon, Mailcow proxy and external reachability remain NOT ASSESSED.
 - No installation, credential rotation, firewall/proxy change, build or test was performed. No finding is VERIFIED.
+
+
+## Evidence recheck — 2026-12-18
+
+Fresh default-branch retrieval reconfirmed the installer behavior. The deployed `.env`, production administrator credential, host listener, firewall and reverse proxy were not inspected.
+
+### CX-SEC-001 — insecure administrator bootstrap default
+
+- **Status:** OPEN.
+- **Confidence:** High for installer source behavior; deployed use of the default is NOT ASSESSED.
+- **Evidence:** `install.sh`, blob `1bef1cbf2864f0f68b90d366309f92d27879db31`: lines 69–75 explicitly retain the `admin/admin` compatibility fallback; line 84 writes `ADMIN_PASSWORD` to the generated environment file; line 119 prints the administrator password to terminal output.
+- **Impact / assets:** Fresh deployments can retain a predictable administrator credential; terminal/session logs and recordings may capture the printed password.
+- **Remediation:** For production mode require a unique custom password or generate a one-time high-entropy credential; explicitly gate legacy compatibility; force rotation before network exposure; avoid printing secrets and restrict environment-file access.
+- **Verification:** Fresh production install refuses the default; generated credentials are unique; logs contain no password; upgrade/reset tests preserve secure behavior; legacy mode is visibly explicit and cannot be selected accidentally.
+- **Residual risk:** Existing installations may already have deployed the default; deployed credentials must be checked by the operator.
