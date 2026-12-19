@@ -291,3 +291,11 @@ Remove the shared default for new installations and avoid printing credentials. 
 ## Reassessment — 2026-12-20 (default branch)
 
 Fresh direct retrieval of `install.sh` reconfirmed CX-SEC-001: blank administrator credentials fall back to the shared `admin/admin` default and are persisted in `.env`. The installer completion-summary password disclosure remains an existing OPEN finding, but that exact output path was not independently fetched in this reassessment. Preserve existing `.env` non-overwrite, file-permission, database-isolation and Docker-volume safeguards when correcting bootstrap. No application change or test was performed. Finding remains OPEN.
+
+## Fresh default-branch evidence refresh — 2026-12-20
+
+- **CX-SEC-001 — CRITICAL / OPEN; confidence HIGH.** Current `install.sh` blob: `1bef1cbf2864f0f68b90d366309f92d27879db31`. The installer explicitly defaults a blank administrator username/password to `admin` and persists the resulting credentials in mode-0600 `.env`. It also prints the administrator password in the completion summary. The file comments explicitly retain the admin/admin fallback for bootstrap compatibility.
+- **Impact/assets:** Initial administrator account and customer feedback/case-management application. Shared credentials may enable takeover if an instance is reachable and the fallback remains unchanged.
+- **Remediation:** Remove shared default; require a unique high-entropy bootstrap secret or one-time setup flow; avoid printing secrets; require credential change before enabling remote access. Preserve refusal to overwrite existing `.env`, mode-0600 permissions, database isolation and Docker-volume safeguards.
+- **Verification:** blank password cannot create a default account; generated/entered bootstrap secret is unique and not printed/logged; first-login rotation/one-time token tests pass; existing `.env` and volumes remain untouched on re-run.
+- **Residual risk:** Live deployment exposure and existing installed account state NOT ASSESSED. No installer, production deployment or credentials were changed.
