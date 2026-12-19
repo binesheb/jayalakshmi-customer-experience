@@ -187,3 +187,10 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - Static inspection confirms the installer retains the `admin/admin` fallback, writes the supplied/default administrator credentials to `.env`, and prints the administrator password in terminal output.
 - The production `.env`, actual deployed administrator credential, exposure and access logs were not inspected. Keep the finding OPEN; do not infer deployed credential state from the installer alone.
 - Required release criteria remain: no predictable production default, explicit legacy compatibility gate, no credential disclosure in logs, and fresh-install/upgrade/reset regression tests.
+
+
+## Default-branch evidence recheck — 2026-12-19
+
+- **CX-SEC-001 remains OPEN.** Fresh retrieval of `install.sh` returned blob `1bef1cbf2864f0f68b90d366309f92d27879db31`. The installer still defaults a blank administrator username/password to `admin`/`admin`, writes both values to `.env`, and prints the password at the end. File mode hardening and refusal to overwrite an existing `.env` do not neutralize the shared default or terminal disclosure.
+- **Required remediation:** remove the shared default for production installs; require a unique operator-supplied or securely generated one-time credential; never print it; require first-login rotation if a temporary bootstrap is unavoidable. Preserve refusal to overwrite existing `.env` and volume-protection behavior.
+- **Verification:** fresh-install tests prove no shared credential exists, terminal/log capture contains no password, generated secret is unique, first login/rotation works, and existing data volumes remain untouched. Production `.env` remains NOT ASSESSED. Keep OPEN until tests and deployment review are recorded.
