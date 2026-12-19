@@ -194,3 +194,10 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - **CX-SEC-001 remains OPEN.** Fresh retrieval of `install.sh` returned blob `1bef1cbf2864f0f68b90d366309f92d27879db31`. The installer still defaults a blank administrator username/password to `admin`/`admin`, writes both values to `.env`, and prints the password at the end. File mode hardening and refusal to overwrite an existing `.env` do not neutralize the shared default or terminal disclosure.
 - **Required remediation:** remove the shared default for production installs; require a unique operator-supplied or securely generated one-time credential; never print it; require first-login rotation if a temporary bootstrap is unavoidable. Preserve refusal to overwrite existing `.env` and volume-protection behavior.
 - **Verification:** fresh-install tests prove no shared credential exists, terminal/log capture contains no password, generated secret is unique, first login/rotation works, and existing data volumes remain untouched. Production `.env` remains NOT ASSESSED. Keep OPEN until tests and deployment review are recorded.
+
+## Evidence refresh — 2026-12-19 07:24 IST
+
+- **Status:** Existing finding remains OPEN; this is source-evidence refresh, not remediation or verification.
+- **Source:** `install.sh`; blob SHA `1bef1cbf2864f0f68b90d366309f92d27879db31`.
+- Fresh default-branch retrieval confirms install.sh retains the admin/admin fallback when values are not supplied, persists credentials in .env, and prints the administrator password. The deployed .env and live installation state are NOT ASSESSED. Preserve existing safeguards against overwriting .env and deleting Docker volumes during remediation. No application or deployment change was made.
+- **Review scope:** Source/configuration retrieval only. No build, automated test, runtime test, deployment inspection or production access was performed in this update.
