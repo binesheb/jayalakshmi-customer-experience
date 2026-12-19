@@ -280,3 +280,10 @@ Reviewer: automated source revalidation; human reviewer NOT RECORDED. Status rem
 Direct GitHub retrieval reconfirmed `install.sh` blob `1bef1cbf2864f0f68b90d366309f92d27879db31`: blank administrator credentials still fall back to `admin/admin`; both administrator and database credentials are written to `.env`; the installer prints the administrator password in its completion summary. The password prompt itself uses silent input; the disclosure occurs in the completion output.
 
 CX-SEC-001 remains **OPEN**. No installer or production configuration was changed and no installation test was run during this audit. Preserve the existing refusal to overwrite `.env`, mode-`0600` handling, database network isolation and Docker-volume safeguards when remediating.
+
+
+## Default-branch reassessment — 2026-12-20
+
+Fresh direct retrieval confirms `install.sh` blob `1bef1cbf2864f0f68b90d366309f92d27879db31` still defaults blank administrator username/password input to `admin/admin`, writes the values into `.env`, and retains the comment that this fallback is for bootstrap compatibility. The installer uses silent password input, but the full remainder of the script was not retrieved in this reassessment; terminal disclosure recorded in earlier source review remains OPEN and was not independently rechecked here.
+
+Remove the shared default for new installations and avoid printing credentials. Preserve refusal to overwrite an existing `.env`, restrictive file permissions, PostgreSQL network isolation and persistent-volume safeguards. Verification must include a fresh-install test, generated/mandatory unique credential behavior, no secret in terminal output/logs, and regression checks proving existing data and volumes are untouched. No installer code or deployment was changed.
