@@ -201,3 +201,16 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - **Source:** `install.sh`; blob SHA `1bef1cbf2864f0f68b90d366309f92d27879db31`.
 - Fresh default-branch retrieval confirms install.sh retains the admin/admin fallback when values are not supplied, persists credentials in .env, and prints the administrator password. The deployed .env and live installation state are NOT ASSESSED. Preserve existing safeguards against overwriting .env and deleting Docker volumes during remediation. No application or deployment change was made.
 - **Review scope:** Source/configuration retrieval only. No build, automated test, runtime test, deployment inspection or production access was performed in this update.
+
+
+## Fresh audit evidence — 2026-12-19 08:24 IST
+
+### CX-SEC-001 — insecure initial administrator fallback and credential disclosure
+
+- **Status:** OPEN.
+- **Confidence:** High for installer behavior; deployed credentials and exposure NOT ASSESSED.
+- **Evidence:** install.sh lines 66–75 default blank administrator username/password to admin and explicitly preserve the admin/admin fallback. Lines 82–91 write administrator and database credentials into .env; lines 118–121 print the administrator password to terminal output. Fresh default-branch blob: 1bef1cbf2864f0f68b90d366309f92d27879db31.
+- **Impact:** A predictable initial credential may permit administrator access if the service is reachable before rotation; terminal/log capture can disclose the bootstrap password.
+- **Remediation:** Require a unique high-entropy bootstrap secret or one-time generated credential; do not echo secrets; preserve refusal to overwrite .env, mode 0600, internal database networking and no-volume-deletion behavior.
+- **Verification:** Blank input cannot produce a known default credential; terminal output contains no password; bootstrap is one-time; clean installation and recovery tests pass; no existing .env or volumes are overwritten/deleted.
+- **Residual risk:** Existing deployments may still use the default; deployed instance inventory and credential state remain NOT ASSESSED.
