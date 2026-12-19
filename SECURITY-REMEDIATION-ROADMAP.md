@@ -214,3 +214,17 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - **Remediation:** Require a unique high-entropy bootstrap secret or one-time generated credential; do not echo secrets; preserve refusal to overwrite .env, mode 0600, internal database networking and no-volume-deletion behavior.
 - **Verification:** Blank input cannot produce a known default credential; terminal output contains no password; bootstrap is one-time; clean installation and recovery tests pass; no existing .env or volumes are overwritten/deleted.
 - **Residual risk:** Existing deployments may still use the default; deployed instance inventory and credential state remain NOT ASSESSED.
+
+
+## Evidence refresh — 2026-12-19 09:24 IST
+
+### CX-SEC-001 — insecure administrator bootstrap remains in installer
+
+- **Status:** OPEN; source recheck only. No remediation or runtime verification is claimed.
+- **Confidence:** High for the stated committed-source behavior.
+- **Evidence:** `install.sh` blob `1bef1cbf2864f0f68b90d366309f92d27879db31` defaults blank username/password to `admin`, writes both administrator and database secrets to `.env`, and prints the administrator password. It also retains important protections: refuses to overwrite existing `.env`, sets mode 0600, uses an internal database network and does not delete volumes.
+- **Impact:** A deployment left with the known bootstrap password may be compromised if reachable; terminal capture may disclose the credential.
+- **Remediation:** Require a unique high-entropy one-time bootstrap credential or generate one securely without echoing it. Preserve `.env` refusal, mode 0600, internal DB networking and no-volume-deletion behavior.
+- **Verification criteria:** Blank input cannot create known defaults; terminal/log output contains no password; bootstrap is one-time; fresh install/recovery tests pass; existing `.env` and volumes remain untouched.
+- **Residual risk / limitations:** Deployed credential state and public exposure remain NOT ASSESSED.
+- **Standards mapping:** NIST SSDF PW.4/PW.7/PW.8 as applicable; CWE-798/CWE-295 for HRONE, CWE-862/CWE-306 and CWE-116 for CRM as applicable, CWE-798 for bootstrap/device credentials, and relevant OWASP ASVS 5.0 controls for web/API projects. Firmware/network controls are adapted to device provisioning, authenticated transport and signed update requirements.
