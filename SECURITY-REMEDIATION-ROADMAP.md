@@ -261,3 +261,9 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - **Residual risk:** No deployed `.env`, login flow or runtime was inspected. No credential or installation was changed.
 
 Reviewer: automated source revalidation; human reviewer NOT RECORDED. Status remains OPEN.
+
+
+## Fresh source reassessment — 2026-12-19 20:24 IST
+
+- **CX-SEC-001 remains OPEN.** Direct default-branch retrieval of `install.sh` (blob `1bef1cbf2864f0f68b90d366309f92d27879db31`) confirms the installer still defaults a blank administrator username/password to `admin/admin`, writes the credential to `.env`, and prints the entered password is not echoed (password input uses `read -s`). The file explicitly retains the initial default compatibility behavior. The installer must require a unique strong initial credential or securely generated one-time bootstrap and remove shared defaults. Preserve refusal to overwrite existing `.env`, restrictive file permissions and Docker-volume safety.
+- No installer, application, database or production configuration was changed or executed in this reassessment.
