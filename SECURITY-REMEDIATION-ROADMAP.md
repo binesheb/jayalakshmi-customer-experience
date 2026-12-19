@@ -248,3 +248,16 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - **Remediation:** Replace the shared fallback with a generated one-time high-entropy bootstrap secret or require an explicit strong password; do not print secrets; display a safe one-time retrieval/confirmation flow; preserve existing protections against overwriting `.env`, deleting Docker volumes or affecting unrelated services.
 - **Verification:** Fresh-install tests prove no shared default credential is accepted; captured stdout/stderr and logs contain no password; generated secret permissions and one-time use are tested; existing volume-preservation and no-overwrite regression tests pass.
 - **Residual risk:** Existing deployed credentials and actual public reachability NOT ASSESSED. No live installation was changed.
+
+
+## Fresh connected-account revalidation — 2026-12-19 18:24 IST
+
+### CX-SEC-001 — Critical — OPEN — insecure initial administrator fallback reconfirmed
+- **Confidence:** High for installer behavior; deployed credential state and reachability NOT ASSESSED.
+- **Evidence:** Fresh default-branch retrieval of `install.sh`, blob `1bef1cbf2864f0f68b90d366309f92d27879db31`, confirms blank administrator password is replaced with `admin`, written to `.env`, and printed to terminal output. The script comment explicitly retains this compatibility fallback.
+- **Impact/assets:** Fresh installations using the default have a predictable administrator credential; terminal/automation logs may retain it. Actual deployed use is NOT ASSESSED.
+- **Remediation:** Introduce a secure production bootstrap mode requiring a unique password or generating a high-entropy one-time credential; never echo secrets; enforce rotation before public cutover. Preserve existing no-overwrite, volume-preservation and network-isolation safeguards. Any compatibility mode must be explicit and prohibited for public production deployment.
+- **Verification:** automated fresh-install tests reject blank/default credentials in production mode; no secret is echoed or logged; first-login/one-time bootstrap behavior is tested; existing update/install/reset protections pass regression tests.
+- **Residual risk:** No deployed `.env`, login flow or runtime was inspected. No credential or installation was changed.
+
+Reviewer: automated source revalidation; human reviewer NOT RECORDED. Status remains OPEN.
