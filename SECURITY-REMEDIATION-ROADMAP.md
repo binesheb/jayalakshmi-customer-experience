@@ -228,3 +228,11 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - **Verification criteria:** Blank input cannot create known defaults; terminal/log output contains no password; bootstrap is one-time; fresh install/recovery tests pass; existing `.env` and volumes remain untouched.
 - **Residual risk / limitations:** Deployed credential state and public exposure remain NOT ASSESSED.
 - **Standards mapping:** NIST SSDF PW.4/PW.7/PW.8 as applicable; CWE-798/CWE-295 for HRONE, CWE-862/CWE-306 and CWE-116 for CRM as applicable, CWE-798 for bootstrap/device credentials, and relevant OWASP ASVS 5.0 controls for web/API projects. Firmware/network controls are adapted to device provisioning, authenticated transport and signed update requirements.
+
+
+## Customer Experience installer revalidation — 2026-12-19 10:24 IST
+
+- Fresh `install.sh` blob `1bef1cbf2864f0f68b90d366309f92d27879db31` retains the `admin/admin` fallback when blank values are supplied. The script writes the administrator password to `.env` (mode 600) and prints it to terminal output at completion. A comment says rotate after first login; this is not an enforcement control.
+- Preserve existing safeguards: refuse to overwrite an existing `.env`; do not delete Docker volumes; retain isolated database/application network and frontend-only published port.
+- **Status:** insecure bootstrap finding remains OPEN. Deployed `.env`, deployed password, exposure and compromise remain NOT ASSESSED. No installer or production change was made.
+- **Verification:** blank credentials cannot create a usable default account; first-run credential is high-entropy and delivered through a protected one-time mechanism; terminal/log output contains no secret; upgrade/install preservation tests confirm existing `.env` and volumes are untouched.
