@@ -236,3 +236,15 @@ Fresh default-branch retrieval reconfirmed the installer behavior. The deployed 
 - Preserve existing safeguards: refuse to overwrite an existing `.env`; do not delete Docker volumes; retain isolated database/application network and frontend-only published port.
 - **Status:** insecure bootstrap finding remains OPEN. Deployed `.env`, deployed password, exposure and compromise remain NOT ASSESSED. No installer or production change was made.
 - **Verification:** blank credentials cannot create a usable default account; first-run credential is high-entropy and delivered through a protected one-time mechanism; terminal/log output contains no secret; upgrade/install preservation tests confirm existing `.env` and volumes are untouched.
+
+
+## Fresh connected-account audit — 2026-12-19
+
+### CX-SEC-001 — insecure initial administrator bootstrap
+
+- **Status:** OPEN — Critical. **Confidence:** High.
+- **Evidence:** Default-branch `install.sh`, blob `1bef1cbf2864f0f68b90d366309f92d27879db31`, explicitly retains the blank-password `admin` fallback, writes the resulting administrator password to `.env`, and prints the administrator password in terminal output. The script itself comments that the fallback is retained for compatibility.
+- **Impact / assets:** A publicly reachable deployment installed with the fallback may be accessible using a predictable initial administrator credential; terminal/installer logs may retain the credential.
+- **Remediation:** Replace the shared fallback with a generated one-time high-entropy bootstrap secret or require an explicit strong password; do not print secrets; display a safe one-time retrieval/confirmation flow; preserve existing protections against overwriting `.env`, deleting Docker volumes or affecting unrelated services.
+- **Verification:** Fresh-install tests prove no shared default credential is accepted; captured stdout/stderr and logs contain no password; generated secret permissions and one-time use are tested; existing volume-preservation and no-overwrite regression tests pass.
+- **Residual risk:** Existing deployed credentials and actual public reachability NOT ASSESSED. No live installation was changed.
