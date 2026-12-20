@@ -299,3 +299,11 @@ Fresh direct retrieval of `install.sh` reconfirmed CX-SEC-001: blank administrat
 - **Remediation:** Remove shared default; require a unique high-entropy bootstrap secret or one-time setup flow; avoid printing secrets; require credential change before enabling remote access. Preserve refusal to overwrite existing `.env`, mode-0600 permissions, database isolation and Docker-volume safeguards.
 - **Verification:** blank password cannot create a default account; generated/entered bootstrap secret is unique and not printed/logged; first-login rotation/one-time token tests pass; existing `.env` and volumes remain untouched on re-run.
 - **Residual risk:** Live deployment exposure and existing installed account state NOT ASSESSED. No installer, production deployment or credentials were changed.
+
+
+## Fresh installer evidence recheck — 2026-12-20 06:24 IST
+
+- **CX-SEC-001 — CRITICAL / OPEN / High confidence:** `install.sh` current blob `1bef1cbf2864f0f68b90d366309f92d27879db31` was fetched directly. Blank administrator username/password inputs fall back to admin/admin; both are written to `.env`. The completion output prints ADMIN_PASSWORD. Password input is silent, but the later summary disclosure remains. This creates a shared bootstrap credential and terminal/log exposure risk.
+- **Remediation:** require a unique high-entropy bootstrap secret or one-time interactive password with no shared fallback; never print the password; preserve restrictive `.env` permissions, existing-file refusal, database isolation and Docker-volume safety. Forced first-login rotation is an additional control, not a substitute for removing the shared default.
+- **Verification:** blank inputs cannot create a known default credential; custom credentials are not echoed to stdout/stderr; generated `.env` remains mode 0600; fresh-install and existing-data preservation tests pass.
+- **Verification boundary:** installer source retrieval only. No installation, shell test, container build, credential change or production action was performed. Finding remains OPEN; no finding is VERIFIED.
