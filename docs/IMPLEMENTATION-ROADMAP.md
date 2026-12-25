@@ -155,3 +155,5 @@ Public release remains blocked until CX1 and the approved ingress/recovery gates
 ## Deployment lifecycle audit — 2026-12-25
 
 CX-OPS-011 | Medium | Installer/updater interpreted leading-zero port numbers as octal; update merged mutable origin ref, wrote backups under inherited umask, and did not reload bind-mounted Nginx config. | Normalize decimal ports, lock in .git, merge inspected SHA, private backup output and recreate frontend only. | FIXED—UNVERIFIED; acceptance: synthetic leading-zero ports, concurrent process rejects, 0600 successful backup, exact inspected SHA and frontend endpoint serves new configuration; isolated staging health/restore pending; no ingress binding changed.
+
+Verification, 2026-12-25: Exact code commit 0c9c9af697065dab45d339b65e40759913c33842: all four shell files passed bash -n; decimal port synthetic examples pass, #293 (https://github.com/binesheb/jayalakshmi-customer-experience/actions/runs/51782223667) succeeded including shell syntax, Compose validation and PostgreSQL-backed integration tests. Full update and backup/restore drill still pending; status FIXED—UNVERIFIED for complete acceptance.
