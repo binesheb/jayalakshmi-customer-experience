@@ -151,3 +151,7 @@ This section supplements the existing PRD, architecture and security remediation
 - Keep health endpoints minimal and non-sensitive. Document log access, redaction, retention, time synchronization, incident escalation, backup encryption/key custody and recovery ownership.
 
 Public release remains blocked until CX1 and the approved ingress/recovery gates have testable evidence. No live host, firewall, Mailcow proxy or deployed environment file inspection is claimed.
+
+## Deployment lifecycle audit — 2026-12-25
+
+CX-OPS-011 | Medium | Installer/updater interpreted leading-zero port numbers as octal; update merged mutable origin ref, wrote backups under inherited umask, and did not reload bind-mounted Nginx config. | Normalize decimal ports, lock in .git, merge inspected SHA, private backup output and recreate frontend only. | FIXED—UNVERIFIED; acceptance: synthetic leading-zero ports, concurrent process rejects, 0600 successful backup, exact inspected SHA and frontend endpoint serves new configuration; isolated staging health/restore pending; no ingress binding changed.

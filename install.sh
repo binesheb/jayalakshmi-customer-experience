@@ -47,7 +47,8 @@ echo "Enter an available TCP host port. The installer will test it before procee
 while true; do
   read -r -p "Application host port [3004]: " APP_PORT
   APP_PORT="${APP_PORT:-3004}"
-  [[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] && (( APP_PORT >= 1024 && APP_PORT <= 65535 )) || { echo "Enter a valid unprivileged port from 1024 to 65535."; continue; }
+  [[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$APP_PORT >= 1024 && 10#$APP_PORT <= 65535 )) || { echo "Enter a valid unprivileged port from 1024 to 65535."; continue; }
+  APP_PORT=$((10#$APP_PORT))
   if APP_PORT_CHECK="$APP_PORT" python3 - <<'PY'
 import os, socket, sys
 s=socket.socket()

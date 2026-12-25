@@ -22,15 +22,17 @@ docker compose config --quiet || die "Compose configuration invalid."
 docker compose config --services | grep -qx db || die "PostgreSQL db service missing."
 docker compose config --services | grep -qx customer-experience || die "Application service missing."
 APP_PORT="$(sed -n 's/^APP_PORT=//p' .env | tail -n1 | tr -d '\r ')"
-[[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] && ((APP_PORT>=1024 && APP_PORT<=65535)) || die "Invalid APP_PORT."
-exec 9>/tmp/jayalakshmi-customer-experience-update.lock
+[[ "$APP_PORT" =~ ^[0-9]{1,5}$ ]] && ((10#$APP_PORT>=1024 && 10#$APP_PORT<=65535)) || die "Invalid APP_PORT."
+APP_PORT=$((10#$APP_PORT))
+exec 9>"$INSTALL_DIR/.git/jayalakshmi-customer-experience-update.lock"
 flock -n 9 || die "Another updater is running."
 CURRENT="$(git rev-parse HEAD)"
 git fetch --prune origin "$BRANCH"
 REMOTE="$(git rev-parse "origin/$BRANCH")"
 git merge-base --is-ancestor "$CURRENT" "$REMOTE" || [[ "$CURRENT" == "$REMOTE" ]] || die "Remote is not a fast-forward."
+umask 077
 mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
-BACKUP="$BACKUP_DIR/pre-update-$(date '+%Y%m%d-%H%M%S').sql"
+BACKUP="$BACKUP_DIR/pre-update-$(date '+%Y%m%d-%H%M%S')-$(date +%s%N).sql"
 # Require a running database and a non-empty logical backup before changing code.
 if docker compose ps --status running --services | grep -qx db; then
   log "Creating PostgreSQL logical backup before update ..."
@@ -42,12 +44,14 @@ else
 fi
 # Fast-forward only: refuse history rewrites or divergent production changes.
 if [[ "$CURRENT" != "$REMOTE" ]]; then
-  git merge --ff-only "origin/$BRANCH"
+  git merge --ff-only "$REMOTE"
 fi
 log "Building updated application image ..."
 docker compose build customer-experience
 log "Applying update to the application service ..."
 docker compose up -d --no-deps customer-experience
+# Recreate the frontend to load the current bind-mounted nginx config and upstream.
+docker compose up -d --no-deps --force-recreate frontend
 # Verify the application endpoint after the container replacement.
 HEALTHY=false
 for ((i=1;i<=HEALTH_ATTEMPTS;i++)); do
